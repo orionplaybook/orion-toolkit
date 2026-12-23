@@ -1,0 +1,26 @@
+.build/
+build/
+.swiftpm/
+*.xcodeproj/
+DerivedData/
+# Operating system files
+# macOS
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+Icon[]
+.Spotlight-V100
+.Trashes
+.fseventsd
+.TemporaryItems
+.DocumentRevisions-V100
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+# Linux
+.directory
+.Trash-*
+.nfs*

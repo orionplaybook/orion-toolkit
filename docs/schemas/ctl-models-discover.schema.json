@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ctl models discover --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidates"],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "kind"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "name": { "type": ["string", "null"] },
+          "updated": { "type": ["string", "null"] },
+          "licence": { "type": ["string", "null"] },
+          "size_gb": { "type": ["number", "null"], "minimum": 0 },
+          "supported": { "type": ["boolean", "null"] },
+          "note": { "type": ["string", "null"] },
+          "details": { "type": "object" }
+        }
+      }
+    }
+  }
+}

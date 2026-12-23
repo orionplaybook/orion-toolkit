@@ -1,0 +1,41 @@
+{
+ "contract": 1,
+ "id": "bench",
+ "name": "Bench",
+ "summary": "A cli tool.",
+ "kind": "cli",
+ "repository": "https://example.invalid/bench",
+ "ctl": "bench",
+ "features": [
+  "status",
+  "models",
+  "voices"
+ ],
+ "actions": [
+  {
+   "id": "run-next",
+   "title": "Run next",
+   "args": [
+    "run",
+    "--next"
+   ],
+   "long": true
+  },
+  {
+   "id": "show",
+   "title": "Show",
+   "args": [
+    "show"
+   ],
+   "params": [
+    {
+     "name": "model",
+     "title": "Model",
+     "type": "string",
+     "required": true,
+     "positional": true
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ctl tokens list --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tokens"],
+  "properties": {
+    "tokens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "created": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ctl update --check --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "changes",
+    "waiting"
+  ],
+  "properties": {
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      }
+    },
+    "waiting": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      }
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "held": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/held"
+      }
+    }
+  },
+  "$defs": {
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "what",
+        "name"
+      ],
+      "properties": {
+        "what": {
+          "type": "string",
+          "enum": [
+            "runtime",
+            "package",
+            "model"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "old": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "new": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "released": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "held": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "what",
+        "name",
+        "available"
+      ],
+      "properties": {
+        "what": {
+          "type": "string",
+          "enum": [
+            "runtime",
+            "package"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "current": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "available": {
+          "type": "string",
+          "minLength": 1
+        },
+        "released": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+ "contract": 1,
+ "id": "fake",
+ "name": "Fake",
+ "summary": "A fake tool.",
+ "kind": "server",
+ "repository": "https://example.invalid/fake",
+ "ctl": "fakectl",
+ "install": {
+  "script": "scripts/install.sh",
+  "installed_when": ".venv/ok"
+ },
+ "features": [
+  "status",
+  "config",
+  "tokens",
+  "models",
+  "gallery"
+ ],
+ "mcp": {
+  "path": "/mcp",
+  "help": {
+   "make.size": "In pixels.",
+   "*.wait_s": ""
+  },
+  "hide": [
+   "*.id"
+  ],
+  "advanced": [
+   "make"
+  ],
+  "last": [
+   "make"
+  ],
+  "choices": {
+   "make.size": ["small", "16:9"]
+  },
+  "forms": {
+   "make.sizes": "levels",
+   "*.kinds": "options",
+   "make.questions": "questions"
+  }
+ },
+ "requires": {
+  "macos": "26.0",
+  "arch": "arm64",
+  "commands": [
+   "uv"
+  ]
+ },
+ "memory_gb": {
+  "typical": 3,
+  "max": 12
+ }
+}

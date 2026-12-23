@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ctl version --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool", "version", "contract"],
+  "properties": {
+    "tool": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "version": { "type": "string", "minLength": 1 },
+    "contract": { "type": "integer", "minimum": 1 }
+  }
+}

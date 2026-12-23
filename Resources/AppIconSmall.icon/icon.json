@@ -1,0 +1,36 @@
+{
+  "fill": {
+    "solid": "srgb:0.00000,0.36863,0.77255,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "sphere.svg",
+          "name": "sphere",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

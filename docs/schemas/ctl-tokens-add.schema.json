@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ctl tokens add NAME --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "token"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "token": { "type": "string", "minLength": 16 }
+  }
+}

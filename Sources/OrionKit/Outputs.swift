@@ -1,0 +1,234 @@
+import Foundation
+
+/// `ctl status --json` (docs/schemas/ctl-status.schema.json).
+public struct ToolStatus: Decodable, Sendable, Equatable {
+    public struct LoadedModel: Decodable, Sendable, Equatable {
+        public let name: String
+        public let memoryGB: Double?
+        enum CodingKeys: String, CodingKey {
+            case name
+            case memoryGB = "memory_gb"
+        }
+    }
+
+    /// A process that makes up the tool (spec 0008): its own (`tool`) or one working for it (`engine`).
+    public struct Process: Decodable, Sendable, Equatable, Hashable {
+        public let name: String
+        public let pid: Int32
+        public let role: String
+        public var isEngine: Bool { role == "engine" }
+    }
+
+    /// What the tool runs on: Python, mflux, LM Studio... (spec 0026).
+    public struct Part: Decodable, Sendable, Equatable {
+        public let name: String
+        public let version: String
+    }
+
+    public let installed: Bool
+    public let running: Bool
+    public let message: String
+    public let url: String?
+    public let service: String?
+    public let version: String?
+    public let memoryGB: Double?
+    public let loadedModels: [LoadedModel]?
+    public let processes: [Process]?
+    public let runsOn: [Part]?
+    /// What the tool still needs from its user and its `setup` would settle, in one sentence (spec 0028).
+    public let setupNeeded: String?
+    /// "Python 3.14.11 · mflux 0.24.0 · MLX 0.32.5"
+    public var runsOnLine: String? {
+        guard let runsOn, !runsOn.isEmpty else { return nil }
+        return runsOn.prefix(4).map { "\($0.name) \($0.version)" }.joined(separator: " · ")
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case installed, running, message, url, service, version, processes
+        case memoryGB = "memory_gb"
+        case loadedModels = "loaded_models"
+        case runsOn = "runs_on"
+        case setupNeeded = "setup_needed"
+    }
+}
+
+/// `ctl version --json`.
+public struct ToolVersion: Decodable, Sendable, Equatable {
+    public let tool: String
+    public let version: String
+    public let contract: Int
+}
+
+/// `ctl config --json`: only what the app shows. Settings stay with the tool.
+public struct ToolConfig: Decodable, Sendable, Equatable {
+    public let url: String?
+    public let mcpURL: String?
+    public let files: [String]
+    /// Where the tool saves what it makes: for every client, and for those with their own folder.
+    public struct SavesTo: Decodable, Sendable, Equatable {
+        public let folder: String
+        public let clients: [String: String]?
+    }
+    public let savesTo: SavesTo?
+    /// A secret the tool needs for another program: whether it is there, never the secret.
+    public struct Key: Decodable, Sendable, Equatable {
+        public let name: String
+        public let set: Bool
+        public let file: String?
+        public let problem: String?
+        public let command: [String]?
+    }
+    public let keys: [Key]?
+    enum CodingKeys: String, CodingKey {
+        case url, files, keys
+        case mcpURL = "mcp_url"
+        case savesTo = "saves_to"
+    }
+    /// The folder of what is made for one client, by its token's name.
+    public func folder(for client: String) -> URL? {
+        (savesTo?.clients?[client] ?? savesTo?.folder).map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+}
+
+/// `ctl tokens list --json`: names only; a token is never listed.
+public struct ToolTokens: Decodable, Sendable, Equatable {
+    public struct Consumer: Decodable, Sendable, Equatable {
+        public let name: String
+        /// When it was made, as the tool wrote it (ISO 8601).
+        public let created: String?
+        public init(name: String, created: String? = nil) { self.name = name; self.created = created }
+        public var createdDate: Date? {
+            guard let created else { return nil }
+            let f = ISO8601DateFormatter()
+            if let d = f.date(from: created) { return d }
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return f.date(from: created)
+        }
+    }
+    public let tokens: [Consumer]
+}
+
+/// `ctl models list --json`.
+public struct ToolModels: Decodable, Sendable, Equatable {
+    public struct Model: Decodable, Sendable, Equatable {
+        public let name: String
+        public let kind: String
+        public let `default`: Bool?
+        public let loaded: Bool?
+        public let sizeGB: Double?
+        /// For a model in memory: the memory it takes now, and how it is loaded (spec 0011).
+        public let memoryGB: Double?
+        public let contextLength: Int?
+        public let busy: Bool?
+        public let lastUsed: String?
+        /// The MCP tools and actions whose `model` this model can be; nil: all of them.
+        public let usedBy: [String]?
+        /// Those among them that use this model when none is given.
+        public let defaultFor: [String]?
+        /// What the model is good for, in the tool's words.
+        public let description: String?
+        /// Where it came from on Hugging Face, its licence, and its other names (spec 0020).
+        public let repo: String?
+        public let licence: String?
+        public let aliases: [String]?
+        /// `models remove` can take it out; never true for a default model.
+        public let removable: Bool?
+        /// `models rename` can give it another name; and what `models default` can make it the default for (spec 0039).
+        public let renamable: Bool?
+        public let canDefault: [Use]?
+        public let details: Details?
+        enum CodingKeys: String, CodingKey {
+            case details, name, kind, loaded, busy, `default`, repo, licence, aliases, removable, renamable
+            case sizeGB = "size_gb", memoryGB = "memory_gb", contextLength = "context_length", lastUsed = "last_used"
+            case usedBy = "used_by", defaultFor = "default_for", description
+            case canDefault = "can_default"
+        }
+    }
+    /// One thing a model can be the default for: "transcription", "new images"...
+    public struct Use: Decodable, Sendable, Equatable, Hashable {
+        /// Given back to the tool as `--for`; nil when it has one default for this kind.
+        public let use: String?
+        public let title: String
+        enum CodingKeys: String, CodingKey { case use = "for", title }
+    }
+    /// Of a model's `details`, which hold anything a tool likes, the two keys the app knows. Another
+    /// shape under that name counts as absent, never as an unreadable list of models.
+    public struct Details: Decodable, Sendable, Equatable {
+        /// By the name of a text param of the actions: the values this model takes (spec 0034).
+        public let choices: [String: Choices]?
+        /// The other computer that has the model, when this Mac does not (spec 0032).
+        public let device: String?
+        enum CodingKeys: String, CodingKey { case choices, device }
+        public init(from decoder: Decoder) throws {
+            let box = try? decoder.container(keyedBy: CodingKeys.self)
+            choices = try? box?.decode([String: Choices].self, forKey: .choices)
+            device = try? box?.decode(String.self, forKey: .device)
+        }
+    }
+    public struct Choices: Decodable, Sendable, Equatable {
+        /// Set up by the user, and those the model comes with.
+        public let named: [String]
+        public let own: [String]
+        public var all: [String] { named + own }
+    }
+    /// One of the tool's own figures, shown on its card and page as the tool words it.
+    public struct Figure: Decodable, Sendable, Equatable, Hashable {
+        public let label: String
+        public let value: String
+        public let help: String?
+    }
+    /// A model that is no longer there, which some commands still take.
+    public struct Earlier: Decodable, Sendable, Equatable {
+        public let name: String
+        public let usedBy: [String]?
+        enum CodingKeys: String, CodingKey {
+            case name
+            case usedBy = "used_by"
+        }
+    }
+    /// A download no model uses any more: what `models clean` deletes.
+    public struct Unused: Decodable, Sendable, Equatable {
+        public let repo: String
+        public let sizeGB: Double?
+        enum CodingKeys: String, CodingKey { case repo, sizeGB = "size_gb" }
+    }
+    public let models: [Model]
+    public let figures: [Figure]?
+    public var earlier: [Earlier]? = nil
+    public var unused: [Unused]? = nil
+
+    /// The names of the models a tool or action takes, in the tool's order.
+    public func names(for user: String) -> [String] {
+        models.filter { $0.usedBy?.contains(user) ?? true }.map(\.name)
+    }
+
+    /// The names of the models no longer there that a tool or action still takes.
+    public func earlierNames(for user: String) -> [String] {
+        (earlier ?? []).filter { $0.usedBy?.contains(user) ?? true }.map(\.name)
+    }
+
+    /// What the chosen model takes for the other params; for `chosen` empty, the default model.
+    public func choices(for user: String, chosen: String) -> [String: Choices] {
+        let m = chosen.isEmpty ? models.first { $0.defaultFor?.contains(user) == true }
+            : models.first { $0.name == chosen } ?? models.first { $0.aliases?.contains(chosen) == true }
+        return m?.details?.choices ?? [:]
+    }
+
+    /// The line under a model menu: the chosen model's note, or for the default (`chosen` empty)
+    /// which model that is. nil when the tool does not say, or the name is not one of its models.
+    public func note(for user: String, chosen: String) -> String? {
+        if !chosen.isEmpty { return models.first { $0.name == chosen }?.description }
+        guard let m = models.first(where: { $0.defaultFor?.contains(user) == true }) else { return nil }
+        // Without a last "(name, licence)" and its full stop, as the note is itself in parentheses.
+        var about = m.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        about = about.replacing(/\s*\([^()]*\)$/, with: "")
+        if about.hasSuffix(".") { about.removeLast() }
+        return "Select a specific model to use, or keep the default (\(m.name)\(about.isEmpty ? "" : ": " + about))."
+    }
+
+    /// The time in `last_used` as "12:30", or nil.
+    public static func clock(_ iso: String?) -> String? {
+        guard let iso, iso.count >= 16, iso[iso.index(iso.startIndex, offsetBy: 10)] == "T" else { return nil }
+        return String(iso.dropFirst(11).prefix(5))
+    }
+}

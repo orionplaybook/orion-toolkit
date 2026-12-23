@@ -1,0 +1,36 @@
+{
+ "field": "memory_gb.typical",
+ "manifest": {
+  "contract": 1,
+  "id": "fake",
+  "name": "Fake",
+  "summary": "A fake tool.",
+  "kind": "server",
+  "repository": "https://example.invalid/fake",
+  "ctl": "fakectl",
+  "install": {
+   "script": "scripts/install.sh",
+   "installed_when": ".venv/ok"
+  },
+  "features": [
+   "status",
+   "config",
+   "tokens",
+   "models"
+  ],
+  "mcp": {
+   "path": "/mcp"
+  },
+  "requires": {
+   "macos": "26.0",
+   "arch": "arm64",
+   "commands": [
+    "uv"
+   ]
+  },
+  "memory_gb": {
+   "typical": -1,
+   "max": 12
+  }
+ }
+}
