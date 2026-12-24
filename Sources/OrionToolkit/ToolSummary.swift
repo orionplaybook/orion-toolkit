@@ -3,7 +3,7 @@ import Foundation
 
 /// One line and a level for a tool's state, shared by the sidebar, Home and the tool's page.
 struct ToolSummary {
-    enum Level { case good, attention, problem, absent }
+    typealias Level = StateLevel
 
     let headline: String
     let level: Level

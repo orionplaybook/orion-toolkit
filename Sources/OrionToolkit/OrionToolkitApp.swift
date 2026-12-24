@@ -16,12 +16,22 @@ struct OrionToolkitApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: Layout.cardWidth + 2 * Layout.margin, minHeight: 560)  // one Home card wide, for portrait screens
-                .task { model.start(); quitQuestion.model = model }
+                .task {
+                    model.start()
+                    quitQuestion.model = model
+                    #if DEBUG
+                    await model.changePagesIfAsked()
+                    #endif
+                }
         }
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About Orion Playbook Toolkit") { About.show() }
+            }
+            CommandGroup(after: .textEditing) {
+                Button("Find a Page") { model.searchAsked += 1 }
+                    .keyboardShortcut("f", modifiers: .command)
             }
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { model.refreshAllSoon() }
@@ -63,12 +73,12 @@ enum About {
             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
             .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style,
         ]
-        credits.append(NSAttributedString(string: "Local tools for speech, images, decisions and benchmarks.\nVibe-coded. Provided as is, without warranty.\n\n", attributes: base))
+        credits.append(NSAttributedString(string: "Front-end to various local tools and servers vibe-coded for Orion Playbook\n\nThis app is also vibe-coded. Provided as is, without warranty.", attributes: base))
         for (title, url) in [("orionplaybook.com", website), ("github.com/orionplaybook/orion-toolkit", repository)] {
             var link = base
             link[.link] = url
+            credits.append(NSAttributedString(string: "\n\n", attributes: base))
             credits.append(NSAttributedString(string: title, attributes: link))
-            credits.append(NSAttributedString(string: "\n", attributes: base))
         }
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
         NSApp.activate()

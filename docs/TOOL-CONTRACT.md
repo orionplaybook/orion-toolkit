@@ -190,6 +190,11 @@ answers, also when not running) and `service`: `loaded` (its background agent is
 sets it to `false`, and puts
 what it reports about other programs (engines, their loaded models) under `details`.
 
+`version` is the one in the tool's folder. A server also gives the one its running process answers with, as
+`details.running_version` (optional). When the two differ, the app offers to update the server: it runs the
+tool's `scripts/upgrade.sh` without arguments when there is one, else `ctl restart`. The app runs the same script after
+it got a new version of the tool with `git pull`, also when the server is stopped: the script then leaves it stopped.
+
 `runs_on` (optional) names what the tool runs on, as installed, also while it is stopped: Python, and
 what does its main work. Four at most, the most important first; the app shows them on one line.
 
@@ -541,8 +546,10 @@ or the manifest assumes, because a tool's local settings can move it. `status --
 5. Run `orion-toolkit/scripts/check-tool.sh path/to/tool` until it shows no FAIL.
 6. In the tool's README, add a short "Orion Playbook Toolkit app" section linking here and naming the
    contract version.
-7. Add its folder name to the app's list of known tools (the app looks for it in `../<folder>`),
-   or choose its folder in the app's Settings.
+7. Add it to the app's list of known tools, `Sources/OrionKit/Catalog.swift`, with its folder's name (the app looks
+   for it in `../<folder>`), its icon, its `kind` and the words people may search for. Without that, a tool next to
+   the others is still found, with a plain icon; one elsewhere needs its folder chosen in the app's Settings.
+   Its `kind` decides its group in the app: Servers or Utilities.
 8. Optionally, write an easy-mode section in the app (a spec of its own).
 
 ## Changing a tool

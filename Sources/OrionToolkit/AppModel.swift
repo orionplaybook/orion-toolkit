@@ -53,6 +53,15 @@ struct ToolDetails: Equatable {
 final class AppModel {
     var entries: [ToolEntry] = []
     var selection: SidebarItem? = .home
+    /// The groups that are closed, each place on its own (spec 0041), kept between launches.
+    private(set) var collapsed: Set<String> = [] {
+        didSet { defaults.set(collapsed.sorted(), forKey: Self.collapsedKey) }
+    }
+    /// Counts up when ⌘F asks for the search, and when a search ends.
+    var searchAsked = 0
+    var searchEnded = 0
+    /// Of `searchAsked`, what a search field has taken: a sidebar shown later does not take it again.
+    @ObservationIgnored var searchAnswered = 0
     var refreshing = false
     var lastRefresh: Date?
 
@@ -64,7 +73,7 @@ final class AppModel {
     var models: [String: ToolModels] = [:]
     @ObservationIgnored private var modelsRunning: Set<String> = []
     @ObservationIgnored private var modelsTimer: Task<Void, Never>?
-    static let modelsEvery: Duration = .seconds(300)
+    static let modelsEvery: Double = 300
     /// The local LLM engines that tools report, each counted once even when two tools list it.
     var llmEngines: [String] {
         var names: [String] = []
@@ -98,7 +107,7 @@ final class AppModel {
 
     /// The app's own access to each tool with `tokens` (spec 0014).
     var access: [String: AccessInfo] = [:]
-    @ObservationIgnored let tokenStore: TokenStore = KeychainTokenStore()
+    @ObservationIgnored let tokenStore: TokenStore = AppIdentity.tokenStore()
 
     /// Get, install or self-test, by tool id (spec 0013): the one running now, or the last one,
     /// with its output, until the next starts.
@@ -109,6 +118,16 @@ final class AppModel {
     var modelSearches: [String: ModelSearch] = [:]
     var modelChanges: [String: String] = [:]
     var needsRestart: Set<String> = []
+    /// The server being updated from the menu (spec 0045).
+    var upgrading: String?
+    /// New versions on GitHub (spec 0047).
+    var look = LookState()
+    var lookEvery: LookEvery {
+        didSet { defaults.set(lookEvery.rawValue, forKey: "lookEvery"); lookIfDue() }
+    }
+    @ObservationIgnored var lookDefaults: UserDefaults { defaults }
+    @ObservationIgnored private var lookTimer: Task<Void, Never>?
+    @ObservationIgnored private var lookAsked: Date?
     /// Updates and logs (spec 0024).
     var updates: [String: UpdateInfo] = [:]
     var logs: [String: LongRun] = [:]
@@ -137,6 +156,12 @@ final class AppModel {
     @ObservationIgnored private var servicePIDs: [String: Int32] = [:]
     @ObservationIgnored private var quitObserver: NSObjectProtocol?
     @ObservationIgnored private var activeObserver: NSObjectProtocol?
+    @ObservationIgnored private var occlusionObserver: NSObjectProtocol?
+    /// A window can be seen; true until macOS says otherwise.
+    @ObservationIgnored private var seen = true
+    /// When a timer or a person last asked for the statuses and for the models.
+    @ObservationIgnored private var statusAsked: Date?
+    @ObservationIgnored private var modelsAsked: Date?
 
     /// The status panel on tool pages: closed at launch, then as the user leaves it.
     var statusPanelOpen = false
@@ -173,13 +198,19 @@ final class AppModel {
         appearance = Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .system
         systemRate = d.rate("systemRate", default: 5)
         statusRate = d.rate("statusRate", default: 60)
+        lookEvery = LookEvery(rawValue: d.string(forKey: "lookEvery") ?? "") ?? .week
         toolsFolder = d.string(forKey: Self.toolsFolderKey).map { URL(fileURLWithPath: $0) }
         if let data = d.data(forKey: Self.selfTestsKey),
            let saved = try? JSONDecoder().decode([String: SelfTestResult].self, from: data) { selfTests = saved }
+        collapsed = Set(d.stringArray(forKey: Self.collapsedKey) ?? [])
         unfinishedInstalls = Set(d.stringArray(forKey: Self.unfinishedKey) ?? [])
         for (key, value) in d.dictionaryRepresentation() where key.hasPrefix(Self.folderKeyPrefix) {
             if let path = value as? String { savedFolders[String(key.dropFirst(Self.folderKeyPrefix.count))] = path }
         }
+    }
+
+    func setCollapsed(_ key: String, _ closed: Bool) {
+        if closed { collapsed.insert(key) } else { collapsed.remove(key) }
     }
 
     /// Called once the app has launched.
@@ -189,9 +220,9 @@ final class AppModel {
         started = true
         appearance.apply()
         sampleNow()
+        refreshSoon()
         restartSystemTimer()
         restartStatusTimer()
-        refreshSoon()
         quitObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
         ) { [weak self] _ in
@@ -201,20 +232,20 @@ final class AppModel {
         activeObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil
         ) { [weak self] _ in MainActor.assumeIsolated { self?.cameBack() } }
-        modelsTimer = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.modelsEvery)
-                guard !Task.isCancelled else { return }
-                self?.refreshModelsSoon()
-            }
-        }
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: nil
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.checkSeen() } }
+        modelsAsked = Date()  // the first refresh asks for what is missing
+        restartModelsTimer()
+        lookAsked = Date()  // the first look comes after the first refresh, once the tools are found
+        restartLookTimer()
     }
 
     /// Which of start, stop and restart can be clicked on a tool's page.
     func serviceAvailability(_ id: String) -> ServiceAvailability {
         guard let e = entry(id), case .ready(_, let manifest, true) = e.tool.presence,
               manifest.has("service") else { return .none }
-        return ServiceAvailability(status: e.loadedStatus, busy: serviceRunning[id] != nil || longRuns[id]?.running == true)
+        return ServiceAvailability(status: e.loadedStatus, busy: isBusy(id))
     }
 
     /// Runs the tool's own `ctl start|stop|restart`, then reads every status again. The command
@@ -252,7 +283,7 @@ final class AppModel {
             case .install: return "\(e.tool.name) is being installed."
             case .get: return "\(e.tool.name) is being downloaded."
             case .models: return "A model of \(e.tool.name) is being changed."
-            case .update: return "\(e.tool.name) is being updated."
+            case .update, .upgrade, .pull: return "\(e.tool.name) is being updated."
             case .selftest, .command, .log: return nil
             }
         }
@@ -260,17 +291,22 @@ final class AppModel {
 
     /// A refresh no view or timer owns, so closing a window or changing a rate cannot cancel it
     /// halfway and mark the tools as failed.
-    func refreshSoon() { Task { await refresh() } }
+    func refreshSoon() {
+        statusAsked = Date()
+        Task { await refresh() }
+    }
 
     /// ⌘R and the Refresh button: the status and the models too.
     func refreshAllSoon() {
         refreshSoon()
         refreshModelsSoon()
+        Task { await compareAgain() }
     }
 
     /// Asks every ready tool with the `models` feature for its models, one request per tool at a
     /// time, in Tasks no view owns.
     func refreshModelsSoon(onlyMissing: Bool = false, only: String? = nil) {
+        if !onlyMissing, only == nil { modelsAsked = Date() }
         for e in entries where only == nil || e.id == only {
             guard case .ready(let folder, let manifest, true) = e.tool.presence, manifest.has("models"),
                   !modelsRunning.contains(e.id), !(onlyMissing && models[e.id] != nil) else { continue }
@@ -388,7 +424,7 @@ final class AppModel {
 
     /// Runs a found tool's own install script.
     func installTool(_ id: String) {
-        guard longRuns[id]?.running != true, let e = entry(id),
+        guard !isBusy(id), let e = entry(id),
               case .ready(let folder, let manifest, _) = e.tool.presence,
               let command = InstallTool.command(folder: folder, manifest: manifest) else { return }
         let name = e.tool.name
@@ -407,7 +443,7 @@ final class AppModel {
 
     /// Runs `ctl selftest` and keeps its result.
     func selfTest(_ id: String) {
-        guard longRuns[id]?.running != true, serviceRunning[id] == nil, let e = entry(id),
+        guard !isBusy(id), let e = entry(id),
               case .ready(let folder, let manifest, true) = e.tool.presence,
               let ctl = ManifestReader.inside(folder, manifest.ctl) else { return }
         let name = e.tool.name
@@ -434,16 +470,18 @@ final class AppModel {
 
     /// Something that must not overlap runs on this tool: get, install, self-test, update, a change
     /// to its models, or start, stop, restart.
-    func isBusy(_ id: String) -> Bool { longRuns[id]?.running == true || serviceRunning[id] != nil }
+    func isBusy(_ id: String) -> Bool { isRunning(id) || look.held.contains(id) || (look.terminal != nil && look.inTerminal.contains(id)) }
+    func isRunning(_ id: String) -> Bool { longRuns[id]?.running == true || serviceRunning[id] != nil }
 
     /// Runs a long command for a tool, keeping its last 500 lines; `judge` turns its end into a
     /// failure sentence, or nil when it worked. Then every status is read again.
+    @discardableResult
     func runLong(_ command: LongCommand, kind: LongRun.Kind, id: String, limit: Double? = nil,
-                         judge: @escaping @MainActor (LongResult) -> String?) {
+                         judge: @escaping @MainActor (LongResult) -> String?) -> Task<Void, Never> {
         longRuns[id] = LongRun(kind: kind, lines: [], running: true, failure: nil)
         longCommands[id] = command
         let events = command.start(limit: limit)
-        Task {
+        return Task {
             for await event in events {
                 switch event {
                 case .line(let line):
@@ -475,30 +513,58 @@ final class AppModel {
 
     // MARK: Timers
 
-    private func restartSystemTimer() {
-        systemTimer?.cancel()
-        systemTimer = nil
-        guard let seconds = systemRate.seconds else { return }
-        systemTimer = Task { [weak self] in
+    /// Whether any window can be seen, at least in part (spec 0043). While none can, nothing is read
+    /// on a timer; commands, downloads and jobs are not timers and go on.
+    private func checkSeen() {
+        let now = NSApp.occlusionState.contains(.visible)
+        guard now != seen else { return }
+        seen = now
+        if now, let wait = Timing.wait(rate: systemRate.seconds, last: lastSample), wait == 0 {
+            // CPU is measured between two readings: the first ends the time the window was hidden,
+            // the second gives the load of now.
+            sampleNow()
+            Task { try? await Task.sleep(for: .seconds(1)); sampleNow() }
+        }
+        restartSystemTimer()
+        restartStatusTimer()
+        restartModelsTimer()
+        restartLookTimer()
+    }
+
+    /// Reads at `seconds`, counted from the last reading, for as long as a window can be seen.
+    private func timer(_ seconds: Double?, last: @escaping @MainActor (AppModel) -> Date?,
+                       read: @escaping @MainActor (AppModel) -> Void) -> Task<Void, Never>? {
+        guard seen, seconds != nil else { return nil }
+        return Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(seconds))
-                guard !Task.isCancelled else { return }
-                self?.sampleNow()
+                guard let wait = self.flatMap({ Timing.wait(rate: seconds, last: last($0)) }) else { return }
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let self else { return }
+                read(self)
             }
         }
     }
 
+    private func restartSystemTimer() {
+        systemTimer?.cancel()
+        systemTimer = timer(systemRate.seconds) { $0.lastSample } read: { $0.sampleNow() }
+    }
+
     private func restartStatusTimer() {
         statusTimer?.cancel()
-        statusTimer = nil
-        guard let seconds = statusRate.seconds else { return }
-        statusTimer = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(seconds))
-                guard !Task.isCancelled else { return }
-                self?.refreshSoon()  // not awaited here: cancelling the timer never cancels a refresh
-            }
-        }
+        // The refresh is not awaited: cancelling the timer never cancels one halfway.
+        statusTimer = timer(statusRate.seconds) { $0.statusAsked } read: { $0.refreshSoon() }
+    }
+
+    private func restartModelsTimer() {
+        modelsTimer?.cancel()
+        modelsTimer = timer(Self.modelsEvery) { $0.modelsAsked } read: { $0.refreshModelsSoon() }
+    }
+
+    /// Whether a look at GitHub is due is asked once an hour (spec 0047).
+    private func restartLookTimer() {
+        lookTimer?.cancel()
+        lookTimer = timer(3600) { $0.lookAsked } read: { $0.lookAsked = Date(); $0.lookIfDue() }
     }
 
     /// Reads the Mac's figures and each tool's processes: kernel reads only, no tool command.
@@ -569,7 +635,10 @@ final class AppModel {
             await refreshOnce()
         } while refreshAgain
         refreshing = false
+        checkTerminal()
+        let first = lastRefresh == nil
         lastRefresh = Date()
+        if first { lookIfDue(starting: true) }
         // ⌘R also reads the Mac's figures, even when they are set to manual; not twice within a
         // second, which would turn CPU into a figure measured over a few milliseconds.
         if Date().timeIntervalSince(lastSample ?? .distantPast) > 1 { sampleNow() }
@@ -677,7 +746,7 @@ final class AppModel {
 /// A get, install or self-test of one tool, and its output (spec 0013).
 struct LongRun: Equatable {
     enum Kind {
-        case get, install, selftest, command, models, update, log
+        case get, install, selftest, command, models, update, upgrade, pull, log
         /// Its output stays on the page when it has worked; the others make way for the next step.
         var keepsResult: Bool { self == .selftest || self == .models || self == .update }
     }

@@ -11,15 +11,11 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Subtitle(text: "Your local tools for speech, images, decisions and benchmarks, all running on this Mac.")
                 SystemRow()
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-                    ForEach(model.entries) { entry in
-                        Button { model.selection = .tool(entry.id) } label: {
-                            ToolCard(entry: entry, load: model.loads[entry.id], figures: model.models[entry.id]?.figures ?? [])
-                        }
-                        .buttonStyle(.plain)
+                ForEach(model.groups) { group in
+                    VStack(alignment: .leading, spacing: 10) {
+                        GroupHeading(group: group)
+                        if model.isOpen(group, in: .home).wrappedValue { cards(group) }
                     }
-                    Button { model.selection = .lmStudio } label: { LMStudioCard(studio: model.lmStudio) }
-                        .buttonStyle(.plain)
                 }
                 if model.entries.isEmpty && !model.refreshing {
                     ContentUnavailableView("No tools yet", systemImage: "shippingbox",
@@ -33,6 +29,21 @@ struct HomeView: View {
         // with the mouse or the scroll position.
     }
 
+    private func cards(_ group: ToolGroup) -> some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+            if group == .engines {
+                Button { model.selection = .lmStudio } label: { LMStudioCard(studio: model.lmStudio) }
+                    .buttonStyle(.plain)
+            }
+            ForEach(model.entries(in: group)) { entry in
+                Button { model.selection = .tool(entry.id) } label: {
+                    ToolCard(entry: entry, load: model.loads[entry.id], figures: model.models[entry.id]?.figures ?? [])
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     /// When things were read and how often, in one line (it replaced the line in the system box).
     private var footer: some View {
         var tools = "Tools checked " + (model.lastRefresh?.formatted(date: .omitted, time: .shortened) ?? "—")
@@ -41,6 +52,27 @@ struct HomeView: View {
             ? "Mac figures read by hand" : "Mac figures updated every \(model.systemRate.title)"
         return Text([tools, mac, "⌘R to check now"].joined(separator: " · "))
             .font(.footnote).foregroundStyle(.tertiary)
+    }
+}
+
+/// A group's name on Home; a click closes or opens the group (spec 0041).
+struct GroupHeading: View {
+    @Environment(AppModel.self) private var model
+    let group: ToolGroup
+
+    var body: some View {
+        let open = model.isOpen(group, in: .home)
+        Button { withAnimation(.snappy) { open.wrappedValue.toggle() } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).frame(width: 12)
+                Text(group.title).font(.headline)
+                if !open.wrappedValue { ClosedGroup(group: group) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(open.wrappedValue ? "Open" : "Closed")
     }
 }
 
@@ -100,21 +132,33 @@ struct ToolCard: View {
                 }
             }
             Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    StateDot(entry: entry)
-                    Text(summary.headline).font(.callout).lineLimit(1).truncationMode(.tail)
-                }
-                Text(Fmt.load(load, figures: figures) ?? "—").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .help(figures.compactMap(\.help).joined(separator: "\n"))
-                    .lineLimit(1).padding(.leading, 14)
-            }
+            CardStatus(headline: summary.headline, detail: Fmt.load(load, figures: figures) ?? "—",
+                       help: figures.compactMap(\.help).joined(separator: "\n")) { StateDot(entry: entry) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 132, maxHeight: 132, alignment: .topLeading)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
         .contentShape(RoundedRectangle(cornerRadius: 12))
         .help(summary.headline)
+    }
+}
+
+/// The bottom of a Home card: the state and one line of figures, their text under the card's title
+/// and the dot under its icon.
+struct CardStatus<Dot: View>: View {
+    let headline: String
+    let detail: String
+    var help = ""
+    @ViewBuilder let dot: Dot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 10) {
+                dot.frame(width: 30)
+                Text(headline).font(.callout).lineLimit(1).truncationMode(.tail)
+            }
+            Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .lineLimit(1).help(help).padding(.leading, 40)
+        }
     }
 }

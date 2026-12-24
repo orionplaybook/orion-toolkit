@@ -37,6 +37,19 @@ public struct ToolStatus: Decodable, Sendable, Equatable {
     public let runsOn: [Part]?
     /// What the tool still needs from its user and its `setup` would settle, in one sentence (spec 0028).
     public let setupNeeded: String?
+    private let details: Details?
+    /// The version the running server answers with; `version` is the one in its folder (spec 0045).
+    public var runningVersion: String? { details?.runningVersion }
+    public var runsItsFolder: Bool { running && version != nil && version == runningVersion }
+
+    /// Free for each tool to fill: anything unexpected in it is left out, never an error.
+    private struct Details: Decodable, Sendable, Equatable {
+        let runningVersion: String?
+        enum CodingKeys: String, CodingKey { case runningVersion = "running_version" }
+        init(from decoder: Decoder) throws {
+            runningVersion = try? decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .runningVersion)
+        }
+    }
     /// "Python 3.14.11 · mflux 0.24.0 · MLX 0.32.5"
     public var runsOnLine: String? {
         guard let runsOn, !runsOn.isEmpty else { return nil }
@@ -44,7 +57,7 @@ public struct ToolStatus: Decodable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case installed, running, message, url, service, version, processes
+        case installed, running, message, url, service, version, processes, details
         case memoryGB = "memory_gb"
         case loadedModels = "loaded_models"
         case runsOn = "runs_on"

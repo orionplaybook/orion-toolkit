@@ -12,15 +12,21 @@ public struct KnownTool: Sendable, Hashable, Identifiable {
     public let summary: String
     /// An SF Symbol name for the sidebar.
     public let symbol: String
+    /// Its group before its manifest is read; the manifest's own `kind` wins (spec 0041).
+    public let kind: ToolManifest.Kind
+    /// What else someone may type to find it.
+    public let searchWords: [String]
 
     public init(id: String, name: String, folder: String, repository: URL, summary: String,
-                symbol: String) {
+                symbol: String, kind: ToolManifest.Kind = .server, searchWords: [String] = []) {
         self.id = id
         self.name = name
         self.folder = folder
         self.repository = repository
         self.summary = summary
         self.symbol = symbol
+        self.kind = kind
+        self.searchWords = searchWords
     }
 
     /// The command that clones it into `parent`.
@@ -35,22 +41,26 @@ public enum Catalog {
             id: "voice", name: "Voice", folder: "tts-stt-voice-server",
             repository: URL(string: "https://github.com/orionplaybook/tts-stt-voice-server")!,
             summary: "Speech to text and text to speech, on this Mac.",
-            symbol: "waveform"),
+            symbol: "waveform",
+            searchWords: ["tts", "stt", "speech", "transcribe", "transcription", "dictation", "speak", "audio", "sound"]),
         KnownTool(
             id: "image", name: "Images", folder: "image-gen-server",
             repository: URL(string: "https://github.com/orionplaybook/image-gen-server")!,
             summary: "Make, edit and enlarge images on this Mac, with local models.",
-            symbol: "photo.on.rectangle.angled"),
+            symbol: "photo.on.rectangle.angled",
+            searchWords: ["picture", "photo", "draw", "generate", "edit", "upscale", "enlarge", "gallery"]),
         KnownTool(
             id: "decision", name: "Decisions", folder: "decision-mcp-server",
             repository: URL(string: "https://github.com/orionplaybook/decision-mcp-server")!,
             summary: "Yes/no, choice and score judgements by a local model in LM Studio or Ollama.",
-            symbol: "arrow.triangle.branch"),
+            symbol: "arrow.triangle.branch",
+            searchWords: ["classify", "classification", "decide", "score", "rate", "route", "judge"]),
         KnownTool(
             id: "benchmark", name: "Benchmark", folder: "benchmark-local-llms",
             repository: URL(string: "https://github.com/orionplaybook/benchmark-local-llms")!,
             summary: "Measures how fast your local LLMs run in LM Studio, Ollama or oMLX.",
-            symbol: "speedometer"),
+            symbol: "speedometer", kind: .cli,
+            searchWords: ["speed", "performance", "measure", "compare", "test"]),
     ]
 
     public static func tool(id: String) -> KnownTool? { tools.first { $0.id == id } }

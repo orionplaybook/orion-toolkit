@@ -9,11 +9,13 @@ struct ContentView: View {
     @State private var floatingOpen = false
     /// While the window is being set up at launch, a sidebar change is neither floating nor remembered.
     @State private var launching = true
+    /// Shown for a search only (⌘F): hidden again when it ends, and not remembered.
+    @State private var shownForSearch = false
 
     var body: some View {
         @Bindable var model = model
         NavigationSplitView(columnVisibility: $columns) {
-            SidebarList()
+            SidebarList(takesSearch: columns != .detailOnly)
             .navigationSplitViewColumnWidth(min: 190, ideal: Layout.sidebar)
         } detail: {
             // A light fade from one screen to the next: the screen is swapped inside a container
@@ -83,6 +85,8 @@ struct ContentView: View {
             if launching { return }
             if floating {
                 if now != .detailOnly { columns = .detailOnly; floatingOpen.toggle() }
+            } else if shownForSearch {
+                if now == .detailOnly { shownForSearch = false }
             } else if width > 0 {
                 // Shown or hidden by the user beside the page: remembered for the next launch.
                 // Closing it for a narrow window, or the floating sidebar, is not.
@@ -90,6 +94,14 @@ struct ContentView: View {
             }
         }
         .onChange(of: model.selection) { floatingOpen = false }
+        .onChange(of: model.searchAsked) {
+            if floating { floatingOpen = true }
+            else if columns == .detailOnly { shownForSearch = true; columns = .all }
+        }
+        .onChange(of: model.searchEnded) {
+            floatingOpen = false
+            if shownForSearch { columns = .detailOnly }
+        }
         // The app always opens in a landscape window, with the sidebar shown or hidden as the user
         // last left it beside the page.
         .onAppear {
@@ -102,6 +114,7 @@ struct ContentView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { new in
             let old = width
             width = new
+            if new < Layout.withSidebar { shownForSearch = false }
             if new < Layout.withSidebar, old > 0, new < old, columns != .detailOnly {
                 columns = .detailOnly
             }
@@ -173,46 +186,22 @@ struct StateDot: View {
     }
 
     private var dot: some View {
-        Circle().fill(color).frame(width: 8, height: 8).help(ToolSummary(entry: entry, installing: model.isInstalling(entry.id)).headline)
+        let summary = ToolSummary(entry: entry, installing: model.isInstalling(entry.id))
+        return LevelDot(level: summary.level).help(summary.headline)
     }
+}
+
+struct LevelDot: View {
+    let level: StateLevel
+    var body: some View { Circle().fill(color).frame(width: 8, height: 8) }
 
     private var color: Color {
-        switch ToolSummary(entry: entry, installing: model.isInstalling(entry.id)).level {
+        switch level {
         case .good: return .green
         case .attention: return .orange
         case .problem: return .red
         case .absent: return .secondary.opacity(0.5)
         }
-    }
-}
-
-/// Home and the tools, as the sidebar lists them.
-struct SidebarList: View {
-    @Environment(AppModel.self) private var model
-    var body: some View {
-        @Bindable var model = model
-        List(selection: $model.selection) {
-            Label("Home", systemImage: "house").tag(SidebarItem.home)
-            Section("Tools") {
-                ForEach(model.entries) { entry in
-                    HStack {
-                        Label(entry.tool.name, systemImage: entry.tool.known?.symbol ?? "shippingbox")
-                        Spacer()
-                        StateDot(entry: entry)
-                    }
-                    .tag(SidebarItem.tool(entry.id))
-                }
-            }
-            Section("Engine") {
-                HStack {
-                    Label("LM Studio", systemImage: LMStudioApp.symbol)
-                    Spacer()
-                    LMStudioDot(studio: model.lmStudio)
-                }
-                .tag(SidebarItem.lmStudio)
-            }
-        }
-        .listStyle(.sidebar)  // the same look in the floating sidebar as beside the page
     }
 }
 
@@ -224,7 +213,7 @@ struct FloatingSidebar: View {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture(perform: close)
-            SidebarList()
+            SidebarList(takesSearch: true)
                 .scrollContentBackground(.hidden)
                 .frame(width: Layout.sidebar)
                 .frame(maxHeight: .infinity)

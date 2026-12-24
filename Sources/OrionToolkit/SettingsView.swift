@@ -37,9 +37,59 @@ struct GeneralSettings: View {
                 Text("⌘R reads everything at once, whatever is chosen here. Mac figures are read from the system, without asking the tools.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            LookSettings()
         }
         .formStyle(.grouped)
         .padding(.vertical, 8)
+    }
+}
+
+/// When the app looks for new versions on GitHub, and what the last look found (spec 0047).
+struct LookSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Section {
+            Picker("Look for new versions on GitHub", selection: $model.lookEvery) {
+                ForEach(LookEvery.allCases) { Text($0.title).tag($0) }
+            }
+            LabeledContent {
+                HStack {
+                    if model.look.looking { ProgressView().controlSize(.small) }
+                    Button("Check Now") { model.lookNow() }.disabled(model.look.looking)
+                }
+            } label: {
+                Text(result)
+                Text(when)
+            }
+        } header: {
+            HStack(spacing: 6) {
+                Text("New versions")
+                if model.look.isPrivate {
+                    Tag(text: "Private", tint: .orange).help("This app was built in the private repository, which is the one that is asked.")
+                }
+            }
+        } footer: {
+            if !model.look.not.isEmpty {
+                Text("Not looked at: \(model.look.not.joined(separator: "; ")).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var result: String {
+        let look = model.look
+        if look.looking { return "Looking…" }
+        if let problem = look.problem { return problem }
+        if !look.new.isEmpty { return NewVersion.title(look.new) }
+        return look.last == nil ? "Not looked yet" : "Nothing new"
+    }
+
+    private var when: String {
+        let look = model.look
+        guard let last = look.last else { return look.failed == nil ? "" : "No look has worked yet" }
+        return "Last looked \(last.formatted(date: .abbreviated, time: .shortened))"
     }
 }
 

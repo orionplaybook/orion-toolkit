@@ -48,8 +48,23 @@ import Testing
         try await runner.runJSON(["tokens", "list"], as: ToolTokens.self).tokens.map(\.name)
     }
 
+    /// Spec 0049.
+    @Test func onlyTheRealAppUsesTheKeychain() throws {
+        #expect(AppIdentity.tokenStore(for: "com.orionplaybook.toolkit") is KeychainTokenStore)
+        #expect(AppIdentity.consumer(for: "com.orionplaybook.toolkit") == "orion-toolkit")
+        for other in ["com.orionplaybook.toolkit.test", "com.apple.dt.xctest.tool", "", nil] {
+            #expect(AppIdentity.tokenStore(for: other) is MemoryTokenStore)
+            #expect(AppIdentity.consumer(for: other) == "orion-toolkit-test")
+        }
+        let store = AppIdentity.tokenStore(for: nil)
+        try store.save("a", for: "voice")
+        #expect(try store.has("voice") && store.read("voice") == "a" && store.read("image") == nil)
+        try store.delete("voice")
+        #expect(try !store.has("voice"))
+    }
+
     @Test func stateFromTheListAndTheKeychain() {
-        let mine = ToolTokens.Consumer(name: "orion-toolkit", created: "2026-12-21T10:00:00Z")
+        let mine = ToolTokens.Consumer(name: AppAccess.consumer, created: "2026-12-21T10:00:00Z")
         let other = ToolTokens.Consumer(name: "notes-app")
         #expect(AppAccess.state(listed: [other], hasToken: false) == .none)
         #expect(AppAccess.state(listed: [other, mine], hasToken: true) == .granted(since: mine.createdDate))
@@ -64,15 +79,15 @@ import Testing
         let store = MemoryStore()
         let outcome = await AppAccess.give(tool: "Fake", toolID: "fake", runner: runner, store: store)
         #expect(outcome == nil)
-        #expect(store.token("fake") == "secret-orion-toolkit-42")
-        #expect(try await listed(runner) == ["claude-desktop", "notes-app", "orion-toolkit"])
+        #expect(store.token("fake") == "secret-\(AppAccess.consumer)-42")
+        #expect(try await listed(runner) == ["claude-desktop", "notes-app", AppAccess.consumer])
     }
 
     @Test func anExistingNameIsReportedWithoutTheOutput() async throws {
         let t = try TempFolder()
-        let runner = try tool(t, names: ["orion-toolkit"])
+        let runner = try tool(t, names: [AppAccess.consumer])
         let outcome = await AppAccess.give(tool: "Fake", toolID: "fake", runner: runner, store: MemoryStore())
-        #expect(outcome == "The app could not get access to Fake. It already has a token named orion-toolkit: set it up again instead.")
+        #expect(outcome == "The app could not get access to Fake. It already has a token named \(AppAccess.consumer): set it up again instead.")
     }
 
     @Test func aKeychainRefusalTakesTheTokenBack() async throws {
@@ -97,12 +112,12 @@ import Testing
 
     @Test func setUpAgainReplacesOnlyTheAppsToken() async throws {
         let t = try TempFolder()
-        let runner = try tool(t, names: ["claude-desktop", "orion-toolkit"])
+        let runner = try tool(t, names: ["claude-desktop", AppAccess.consumer])
         let store = MemoryStore()
         let outcome = await AppAccess.setUpAgain(tool: "Fake", toolID: "fake", listed: true, runner: runner, store: store)
         #expect(outcome == nil)
         #expect(store.token("fake") != nil)
-        #expect(try await listed(runner) == ["claude-desktop", "orion-toolkit"])
+        #expect(try await listed(runner) == ["claude-desktop", AppAccess.consumer])
     }
 
     @Test func removeRevokesAndForgets() async throws {
@@ -133,7 +148,7 @@ import Testing
         try store.save("old", for: "fake")
         // Listed is claimed but the tool has no such name: revoke fails.
         let outcome = await AppAccess.remove(tool: "Fake", toolID: "fake", listed: true, runner: runner, store: store)
-        #expect(outcome == "The app's access to Fake could not be removed. no token named 'orion-toolkit'")
+        #expect(outcome == "The app's access to Fake could not be removed. no token named '\(AppAccess.consumer)'")
         #expect(store.token("fake") == "old")
     }
 }

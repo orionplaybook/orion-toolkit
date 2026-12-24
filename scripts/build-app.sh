@@ -1,8 +1,9 @@
 #!/bin/sh
 # Build "Orion Playbook Toolkit.app" into build/ and sign it to run on this Mac.
 #
-#   scripts/build-app.sh [--debug] [--open]
+#   scripts/build-app.sh [--debug] [--test] [--open]
 #
+# --test builds "Orion Toolkit Test" instead, to try changes: it has settings of its own and never uses the Keychain.
 # Signing, with the hardened runtime: $ORION_SIGN_IDENTITY when set ("-" for ad hoc); else the
 # first valid "Apple Development" certificate in the Keychain, else the first "Developer ID
 # Application" one, so each rebuild keeps one identity and the Keychain trusts it across rebuilds; else ad hoc ("Sign to Run Locally"). scripts/build-release.sh signs and
@@ -11,11 +12,13 @@ set -eu
 
 CONFIG=release
 OPEN=0
+TEST=0
 for arg in "$@"; do
   case "$arg" in
     --debug) CONFIG=debug ;;
     --open) OPEN=1 ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    --test) TEST=1 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "build-app: unknown option $arg" >&2; exit 2 ;;
   esac
 done
@@ -36,18 +39,27 @@ echo "Building ($CONFIG)..."
 swift build -c "$CONFIG" --product OrionToolkit
 BIN="$(swift build -c "$CONFIG" --product OrionToolkit --show-bin-path)/OrionToolkit"
 
-APP="$ROOT/build/Orion Playbook Toolkit.app"
-rm -rf "$APP"
+NAME="Orion Playbook Toolkit"; EXE=OrionToolkit
+[ "$TEST" -eq 0 ] || { NAME="Orion Toolkit Test"; EXE=OrionToolkitTest; }  # upgrade.sh looks for OrionToolkit
+# Made beside the one that is there, which is replaced only once this one is signed.
+mkdir -p "$ROOT/build"
+NEW="$(mktemp -d "$ROOT/build/.new.XXXXXX")"
+ICON="$(mktemp -d)"
+trap 'rm -rf "$ICON" "$NEW"' EXIT
+APP="$NEW/$NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/OrionToolkit"
+cp "$BIN" "$APP/Contents/MacOS/$EXE"
 # Its debug symbols name the folders of the Mac it was built on.
-[ "$CONFIG" != release ] || strip -S "$APP/Contents/MacOS/OrionToolkit" 2>/dev/null
+[ "$CONFIG" != release ] || strip -S "$APP/Contents/MacOS/$EXE" 2>/dev/null
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/Info.plist > "$APP/Contents/Info.plist"
+if [ "$TEST" -eq 1 ]; then
+  for SET in "CFBundleIdentifier com.orionplaybook.toolkit.test" "CFBundleExecutable $EXE" "CFBundleName $NAME" "CFBundleDisplayName $NAME"; do
+    /usr/libexec/PlistBuddy -c "Set :$SET" "$APP/Contents/Info.plist"
+  done
+fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # The adaptive icon (default, dark, clear, tinted) is compiled from its Icon Composer document by
 # Xcode's actool. Without Xcode the app gets the prebuilt one, which does not adapt (spec 0010).
-ICON="$(mktemp -d)"
-trap 'rm -rf "$ICON"' EXIT
 if xcrun actool Resources/AppIcon.icon --compile "$ICON" --platform macosx \
      --minimum-deployment-target 26.0 --app-icon AppIcon \
      --output-partial-info-plist "$ICON/partial.plist" >"$ICON/actool.log" 2>&1 && [ -s "$ICON/Assets.car" ]; then
@@ -70,6 +82,9 @@ else
 fi
 codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$APP"
 codesign --verify --strict "$APP"
+rm -rf "$ROOT/build/$NAME.app"
+mv "$APP" "$ROOT/build/$NAME.app"
+APP="$ROOT/build/$NAME.app"
 if [ "$IDENTITY" = "-" ]; then
   echo "Signed to run locally (ad hoc)."
 else

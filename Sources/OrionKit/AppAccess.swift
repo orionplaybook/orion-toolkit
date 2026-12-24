@@ -17,13 +17,38 @@ public struct KeychainError: Error, Equatable {
     public var sentence: String { "The Keychain did not allow it." }
 }
 
+/// For every copy that is not the real app: forgotten when it ends (spec 0049).
+public final class MemoryTokenStore: TokenStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var tokens: [String: String] = [:]
+    public func has(_ toolID: String) throws -> Bool { lock.withLock { tokens[toolID] != nil } }
+    public func save(_ token: String, for toolID: String) throws { lock.withLock { tokens[toolID] = token } }
+    public func delete(_ toolID: String) throws { lock.withLock { tokens[toolID] = nil } }
+    public func read(_ toolID: String) throws -> String? { lock.withLock { tokens[toolID] } }
+}
+
+/// Only the real app, by its bundle id, uses the Keychain and its own name on the servers. A test copy, or the
+/// program started without its app, must never read or replace what the real one keeps (spec 0049).
+public enum AppIdentity {
+    public static let bundleID = "com.orionplaybook.toolkit"
+
+    public static func isReal(_ id: String? = Bundle.main.bundleIdentifier) -> Bool { id == bundleID }
+
+    public static func tokenStore(for id: String? = Bundle.main.bundleIdentifier) -> TokenStore {
+        isReal(id) ? KeychainTokenStore() : MemoryTokenStore()
+    }
+
+    static func consumer(for id: String?) -> String { isReal(id) ? "orion-toolkit" : "orion-toolkit-test" }
+}
+
 /// The login Keychain: a generic password per tool, service `com.orionplaybook.toolkit.token`,
 /// account the tool's id, kept on this Mac only.
 public struct KeychainTokenStore: TokenStore {
     public static let service = "com.orionplaybook.toolkit.token"
     public let service: String
 
-    public init(service: String = KeychainTokenStore.service) { self.service = service }
+    /// Not public: the app gets its store from `AppIdentity`.
+    init(service: String = KeychainTokenStore.service) { self.service = service }
 
     private func query(_ toolID: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -83,7 +108,7 @@ public enum AccessState: Equatable, Sendable {
 
 public enum AppAccess {
     /// The app's consumer name on every tool.
-    public static let consumer = "orion-toolkit"
+    public static let consumer = AppIdentity.consumer(for: Bundle.main.bundleIdentifier)
 
     public static func state(listed: [ToolTokens.Consumer], hasToken: Bool) -> AccessState {
         let mine = listed.first { $0.name == consumer }

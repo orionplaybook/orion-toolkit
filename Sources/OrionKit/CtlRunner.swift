@@ -79,11 +79,17 @@ public struct CtlRunner: Sendable {
         guard let executable = ManifestReader.inside(folder, ctl) else {
             throw CtlError.couldNotStart("\(ctl) leads outside the tool's folder")
         }
+        return try await Self.run(executable, args, in: folder, environment: environment(), timeout: timeout, started: started)
+    }
+
+    /// Runs any program the same way.
+    static func run(_ executable: URL, _ args: [String], in folder: URL, environment: [String: String],
+                    timeout: Double, started: (@Sendable (Int32) -> Void)? = nil) async throws -> CtlOutput {
         let process = Process()
         process.executableURL = executable
         process.arguments = args
         process.currentDirectoryURL = folder
-        process.environment = environment()
+        process.environment = environment
         process.standardInput = FileHandle.nullDevice
         let out = Pipe(), err = Pipe()
         process.standardOutput = out

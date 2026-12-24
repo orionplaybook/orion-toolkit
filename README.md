@@ -42,9 +42,22 @@ anywhere else, choose its folder on its page.
 
 **Default** shows only what is needed to use a tool. **Advanced**, at the top right, shows every option.
 
+The sidebar and Home have the same groups, which you can close: **Servers**, **Utilities** and **Engines** (LM
+Studio). To go to a page, press ⌘F and type what you need, such as `tts` or `picture`, then Return.
+
+When a running server is not the version in its folder, a button at the bottom of the menu updates it: it runs the
+server's own `scripts/upgrade.sh`, which restarts it.
+
 ### Update
 
-The app updates the tools, not itself: for a new version of the app, download it again.
+Once a week the app looks on GitHub for new versions of itself and of the tools on this Mac, and says so at the bottom
+of the menu. Settings, General, has how often (also never) and **Check Now**. It asks with the `git` on this Mac and
+for the public page of the latest release, and sends nothing about you or your Mac.
+
+**Get new version** gets them. It first says what it updates and restarts, and asks. A tool is updated with
+`git pull` in its folder and its own `scripts/upgrade.sh`; a stopped server stays stopped. A folder with changes of
+your own is left alone. For the app itself, the page of the latest release opens, or, if you built it from a clone,
+Terminal runs `scripts/upgrade.sh`.
 
 ### Uninstall
 

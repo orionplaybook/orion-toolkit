@@ -3,13 +3,14 @@ import Foundation
 /// A command of a tool that asks questions, run in a Terminal window (spec 0028): what is typed there,
 /// a key of another program say, goes to the tool and never through the app.
 public enum TerminalCommand {
-    /// The script the window runs, or nil when `ctl` leads outside the tool's folder.
-    public static func script(folder: URL, ctl: String, args: [String], app: String) -> String? {
+    /// The script the window runs, or nil when `ctl` leads outside the tool's folder. With `marksEnd` its file is there
+    /// for as long as it runs.
+    public static func script(folder: URL, ctl: String, args: [String], app: String, marksEnd: Bool = false) -> String? {
         guard let program = ManifestReader.inside(folder, ctl) else { return nil }
         let command = ([program.path] + args).map(quoted).joined(separator: " ")
         return """
         #!/bin/sh
-        rm -f "$0"
+        \(marksEnd ? "trap 'rm -f \"$0\"' EXIT" : "rm -f \"$0\"")
         clear
         cd \(quoted(folder.path)) || exit 1
         if \(command); then

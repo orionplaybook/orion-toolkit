@@ -5,14 +5,7 @@ import SwiftUI
 struct LMStudioDot: View {
     let studio: LMStudio?
     var body: some View {
-        Circle().fill(color).frame(width: 8, height: 8).help(studio?.headline ?? "Checking…")
-    }
-    private var color: Color {
-        switch studio?.state {
-        case .running?: return .green
-        case .notInstalled?, nil: return .secondary.opacity(0.5)
-        default: return .orange
-        }
+        LevelDot(level: studio?.level ?? .absent).help(studio?.headline ?? "Checking…")
     }
 }
 
@@ -31,13 +24,8 @@ struct LMStudioCard: View {
                 }
             }
             Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    LMStudioDot(studio: studio)
-                    Text(studio?.headline ?? "Checking…").font(.callout).lineLimit(1)
-                }
-                Text(studio?.summary ?? "—").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .lineLimit(1).padding(.leading, 14)
+            CardStatus(headline: studio?.headline ?? "Checking…", detail: studio?.summary ?? "—") {
+                LMStudioDot(studio: studio)
             }
         }
         .padding(14)

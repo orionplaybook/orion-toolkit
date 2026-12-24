@@ -4,8 +4,9 @@
 #   scripts/check.sh [--tools]
 #
 # Runs the Python tests (contract checker), the Swift build and tests, and builds the app.
-# With --tools, also checks every known tool found next to this folder against the contract
-# (read-only commands only). Run it outside Claude Code's sandbox: the sandbox blocks the
+# With --tools, also scans each folder that has a public copy for private details, and checks every tool
+# found next to this folder (each with an orion-tool.json)
+# against the contract, with read-only commands only, and that the app's list has it. Run it outside Claude Code's sandbox: the sandbox blocks the
 # Swift compiler's caches.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,16 +39,32 @@ swift test 2>&1 | grep -E "Test run with|✘|error:" || true
 swift test >/dev/null 2>&1 || { echo "Swift tests failed: run 'swift test' to see why." >&2; exit 1; }
 
 step "App build"
-scripts/build-app.sh >/dev/null
-echo "build/Orion Playbook Toolkit.app built and signed."
+scripts/build-app.sh --test >/dev/null  # not the real one, which may be open
+echo "build/Orion Toolkit Test.app built and signed."
 
 if [ "$TOOLS" -eq 1 ]; then
-  for t in tts-stt-voice-server image-gen-server decision-mcp-server benchmark-local-llms; do
-    if [ -d "../$t" ]; then
-      step "Contract: $t"
-      scripts/check-tool.sh "../$t" || FAILED=1
-    fi
+  step "Private details"
+  SCANS="$(mktemp -d)"
+  trap 'rm -rf "$SCANS"' EXIT
+  for s in ../*/scripts/export-public.sh; do
+    [ -f "$s" ] || continue
+    t="$(basename "$(dirname "$(dirname "$s")")")"
+    { mkdir "$SCANS/$t.tmp" && TMPDIR="$SCANS/$t.tmp" "$s" --scan-only >"$SCANS/$t" 2>&1 && touch "$SCANS/$t.ok"; } &
   done
-  [ "${FAILED:-0}" -eq 0 ] || { echo "A tool does not follow the contract." >&2; exit 1; }
+  wait
+  for s in ../*/scripts/export-public.sh; do
+    [ -f "$s" ] || continue
+    t="$(basename "$(dirname "$(dirname "$s")")")"
+    if [ -f "$SCANS/$t.ok" ]; then echo "$t: nothing found."; else cat "$SCANS/$t" >&2; echo "$t: found something, or could not scan." >&2; FAILED=1; fi
+  done
+  for m in ../*/orion-tool.json; do
+    [ -f "$m" ] || continue
+    t="$(basename "$(dirname "$m")")"
+    step "Contract: $t"
+    scripts/check-tool.sh "../$t" || FAILED=1
+    grep -q "folder: \"$t\"" Sources/OrionKit/Catalog.swift \
+      || { echo "$t is not in the app's list of tools, Sources/OrionKit/Catalog.swift." >&2; FAILED=1; }
+  done
+  [ "${FAILED:-0}" -eq 0 ] || { echo "Private details, the contract or the app's list: see above." >&2; exit 1; }
 fi
 printf '\nAll checks passed.\n'

@@ -20,6 +20,10 @@ struct ToolView: View {
                         SetupNeeded(entry: entry, needed: needed).fixedSize(horizontal: false, vertical: true)
                     }
                     if let problem = model.terminalProblems[entry.id] { WarningLine(text: problem) }
+                    if let run = model.longRuns[entry.id], run.kind == .upgrade || run.kind == .pull {
+                        LongRunBox(run: run, title: "Updating \(entry.tool.name)") { model.stopLong(entry.id) } close: { model.closeLong(entry.id) }
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     // Only a result stretches to the bottom of the window; the rest keeps its height.
                     LoadStrip(entry: entry).fixedSize(horizontal: false, vertical: true)
                     if model.statusPanelOpen {
@@ -227,7 +231,7 @@ struct StatusPanel: View {
                     let names = engines.map(\.name).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
                     row("LLM engine") { Text(names.joined(separator: ", ")) }
                 }
-                if let v = status?.version { row("Version") { Text(v) } }
+                if let v = status?.version { row("Version") { Text(status?.runningVersion.map { $0 == v ? v : "\(v), but \($0) is running" } ?? v) } }
                 if let line = status?.runsOnLine { row("Runs on") { Text(line) } }
                 // From the last check or update; opening the details asks nothing online.
                 let updates = model.updates[entry.id]
