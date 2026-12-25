@@ -46,7 +46,7 @@ struct ModelsView: View {
                 Card { LongRunBox(run: run, title: model.modelChanges[id] ?? "Changing the models") { model.stopLong(id) } close: { model.closeLong(id) } }
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if model.needsRestart.contains(id) { restart }
+            if model.needsRestart.contains(id) { RestartCard(entry: entry) }
             if model.advancedMode, manifest.has("models.discover") {
                 FindModels(entry: entry, canAdd: manifest.has("models.add"))
             }
@@ -68,7 +68,15 @@ struct ModelsView: View {
         }
     }
 
-    private var restart: some View {
+}
+
+/// A change waits for the tool's restart.
+struct RestartCard: View {
+    @Environment(AppModel.self) private var model
+    let entry: ToolEntry
+
+    var body: some View {
+        let id = entry.id
         let job = model.runningTool(id) != nil || model.runningCommand(id) != nil
         return Card {
             HStack(spacing: 10) {

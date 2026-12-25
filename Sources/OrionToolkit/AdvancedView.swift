@@ -84,6 +84,12 @@ struct AdvancedSection: View {
                     ItemCard(entry: entry, item: chosen, ctl: manifest.ctl, serverRunning: running || manifest.kind == .cli)
                         .fixedSize(horizontal: false, vertical: true)
                         .id(chosen.key)  // each tool or command has its own state
+                    if manifest.has("folders"), case .tool(let t) = chosen {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if model.folders[entry.id].map({ $0.usedBy == t.name }) == true { FoldersView(entry: entry) }
+                        }
+                        .task(id: "\(entry.id) \(t.name)") { model.changeFolders(on: entry.id) }
+                    }
                     ResultCard(entry: entry, item: chosen)
                 }
             }
@@ -325,8 +331,9 @@ struct ItemCard: View {
     }
 
     private func row(_ f: FormField, _ values: [String: FieldValue]) -> some View {
+        // Read when asked, not from `values`: a text box given the text from before a keystroke puts the cursor at the end.
         FieldRow(field: f, note: note(f, values), value: Binding(
-            get: { values[f.name] ?? FormBuilder.initialValue(f) },
+            get: { model.mcpValues[key]?[f.name] ?? FormBuilder.initialValue(f) },
             set: {
                 if case .command(let a) = item, f.isModel, case .text(let name) = $0 {
                     model.mcpValues[key] = FormBuilder.changingModel(model.mcpValues[key] ?? [:], to: name, model.models[entry.id], for: a.id)
@@ -517,6 +524,7 @@ struct FieldRow: View {
 
     /// A list says its help beside its Add button.
     private var isList: Bool { if case .list = field.kind { return true }; return false }
+    private var items: [String] { if case .list(let l) = value { return l }; return [""] }
     private var name: Text { Text(field.label).font(.callout.weight(.medium)) }
     private var help: Text { Text(note).font(.caption).foregroundStyle(.secondary) }
 
@@ -573,13 +581,13 @@ struct FieldRow: View {
             QuestionRows(questions: Binding(get: { if case .questions(let q) = value { return q }; return [] },
                                             set: { value = .questions($0) }))
         case .list(_, let max, let path):
-            let items: [String] = { if case .list(let l) = value { return l }; return [""] }()
+            let items = self.items
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(items.indices, id: \.self) { i in
                     HStack {
                         TextField(field.label, text: Binding(
-                            get: { i < items.count ? items[i] : "" },
-                            set: { var l = items; if i < l.count { l[i] = $0 }; value = .list(l) }), prompt: Text(""))
+                            get: { let l = self.items; return i < l.count ? l[i] : "" },
+                            set: { var l = self.items; if i < l.count { l[i] = $0 }; value = .list(l) }), prompt: Text(""))
                             .textFieldStyle(.roundedBorder).labelsHidden()
                         if path {
                             ChooseButton(extensions: field.extensions) { var l = items; l[i] = $0; value = .list(l) }

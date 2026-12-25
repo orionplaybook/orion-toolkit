@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ctl folders list --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["folders", "shared", "used_by"],
+  "properties": {
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "removable"],
+        "properties": {
+          "path": { "type": "string", "pattern": "^/" },
+          "removable": { "type": "boolean" },
+          "note": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "shared": { "type": "boolean" },
+    "used_by": { "type": "string", "minLength": 1 },
+    "changed": { "type": "boolean" }
+  }
+}

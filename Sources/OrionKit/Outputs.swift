@@ -65,13 +65,6 @@ public struct ToolStatus: Decodable, Sendable, Equatable {
     }
 }
 
-/// `ctl version --json`.
-public struct ToolVersion: Decodable, Sendable, Equatable {
-    public let tool: String
-    public let version: String
-    public let contract: Int
-}
-
 /// `ctl config --json`: only what the app shows. Settings stay with the tool.
 public struct ToolConfig: Decodable, Sendable, Equatable {
     public let url: String?
@@ -119,6 +112,39 @@ public struct ToolTokens: Decodable, Sendable, Equatable {
         }
     }
     public let tokens: [Consumer]
+}
+
+/// `ctl folders list --json`, and what `folders add` and `folders remove` answer (spec 0050).
+public struct ToolFolders: Decodable, Sendable, Equatable {
+    public struct Folder: Decodable, Sendable, Equatable, Identifiable {
+        public let path: String
+        public let removable: Bool
+        public let note: String?
+        public var id: String { path }
+        /// "~/Recordings", as people write it.
+        public func shown(home: String = NSHomeDirectory()) -> String {
+            path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+        }
+    }
+    public let folders: [Folder]
+    /// Every client without folders of its own reads these too.
+    public let shared: Bool
+    /// The MCP tool under whose form they are shown.
+    public let usedBy: String
+    /// After an add or a remove: the tool must restart to use it.
+    public let changed: Bool?
+    enum CodingKeys: String, CodingKey { case folders, shared, changed, usedBy = "used_by" }
+
+    public enum Change: Sendable, Equatable { case add(String), remove(String) }
+
+    /// The command that lists them, or changes them first, as the app's own token name sees them.
+    public static func arguments(_ change: Change? = nil, client: String = AppAccess.consumer) -> [String] {
+        switch change {
+        case nil: ["folders", "list", "--client", client, "--json"]
+        case .add(let p): ["folders", "add", p, "--client", client, "--json"]
+        case .remove(let p): ["folders", "remove", p, "--client", client, "--json"]
+        }
+    }
 }
 
 /// `ctl models list --json`.

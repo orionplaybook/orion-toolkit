@@ -103,6 +103,7 @@ it does not know, so a new optional feature does not need a new contract version
 | `autoupdate` | `autoupdate enable [--weekday D] [--time HH:MM]`, `autoupdate disable`, `autoupdate status --json` |
 | `logs` | `logs` (follows until stopped) |
 | `gallery` | `saves_to` in `config --json`: the images it saves, for the app's gallery |
+| `folders` | `folders list --json`, `folders add PATH --json`, `folders remove PATH --json`, each with `[--client NAME]` |
 | `setup` | `setup`, and `setup_needed` in `status --json` |
 
 Every tool also supports `version --json` and `--help`, which are not listed as features.
@@ -388,6 +389,25 @@ is still too young, or tied to a package that is. `problems` says why an update 
 newer and old enough, but `update` never installs by itself, because someone has to decide and test it:
 a new minor version of Python (`runtime`), or a package's release beyond the limit the project sets
 (`package`).
+
+### `folders list --json`
+
+For a tool that looks for files in folders its user chooses:
+
+```json
+{
+  "folders": [ { "path": "/Users/you/Recordings", "removable": true, "note": null } ],
+  "shared": true,
+  "used_by": "list_recordings"
+}
+```
+
+The folders the client `--client NAME` (a token name) may read. `shared`: every client without folders of its own
+reads these too, which the app says before one is added. `used_by`: the MCP tool under whose form the app shows
+them. `note`: one sentence about a folder, when it has gone or may not be readable. `removable`: false for one the
+app only shows. `folders add PATH` and `folders remove PATH` answer the same object, with `changed`: true when the
+tool must restart to use it. They write to the tool's own local settings and never delete a file. A folder as wide as
+the home folder is refused.
 
 ### `autoupdate status --json`
 

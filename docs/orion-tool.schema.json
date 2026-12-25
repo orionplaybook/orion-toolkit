@@ -285,6 +285,8 @@
         "models.remove",
         "models.load",
         "models.unload",
+        "models.default",
+        "models.rename",
         "service",
         "selftest",
         "update",
@@ -292,7 +294,8 @@
         "autoupdate",
         "logs",
         "gallery",
-        "setup"
+        "setup",
+        "folders"
       ]
     }
   },

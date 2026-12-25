@@ -118,6 +118,10 @@ final class AppModel {
     var modelSearches: [String: ModelSearch] = [:]
     var modelChanges: [String: String] = [:]
     var needsRestart: Set<String> = []
+    /// The folders each tool looks in (spec 0050), why the last change failed, and the tools being asked.
+    var folders: [String: ToolFolders] = [:]
+    var folderProblems: [String: String] = [:]
+    var foldersBusy: Set<String> = []
     /// The server being updated from the menu (spec 0045).
     var upgrading: String?
     /// New versions on GitHub (spec 0047).
@@ -487,11 +491,14 @@ final class AppModel {
                 case .line(let line):
                     longRuns[id]?.append(line)
                 case .finished(let result):
+                    // Before anything is assigned: `judge` reads longRuns, and Swift ends the app when
+                    // a value is read while it is being written.
+                    let failure = result.stopped || result.couldNotStart != nil ? nil : judge(result)
                     longCommands[id] = nil
                     longRuns[id]?.running = false
                     if result.stopped { longRuns[id]?.stopped = true }
                     else if let why = result.couldNotStart { longRuns[id]?.failure = "It could not start: \(why)" }
-                    else { longRuns[id]?.failure = judge(result) }
+                    else { longRuns[id]?.failure = failure }
                 }
             }
             await refresh()

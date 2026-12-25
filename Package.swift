@@ -14,5 +14,6 @@ let package = Package(
         // The SwiftUI app. scripts/build-app.sh wraps it into "Orion Playbook Toolkit.app".
         .executableTarget(name: "OrionToolkit", dependencies: ["OrionKit"]),
         .testTarget(name: "OrionKitTests", dependencies: ["OrionKit"]),
+        .testTarget(name: "OrionToolkitTests", dependencies: ["OrionToolkit", "OrionKit"]),
     ]
 )

@@ -396,12 +396,13 @@ struct ChooseFolderButton: View {
 }
 
 @MainActor
-func chooseFolder(prompt: String) -> String? {
+func chooseFolder(prompt: String, message: String? = nil) -> String? {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     panel.allowsMultipleSelection = false
     panel.prompt = prompt
+    if let message { panel.message = message }
     return panel.runModal() == .OK ? panel.url?.path : nil
 }
 

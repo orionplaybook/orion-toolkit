@@ -106,6 +106,27 @@ extension AppModel {
         }
     }
 
+    // MARK: Folders (spec 0050)
+
+    /// Asks for the folders a tool looks in, after changing them when there is a change to make.
+    func changeFolders(_ change: ToolFolders.Change? = nil, on id: String) {
+        guard let t = ready(id), t.manifest.has("folders"), !foldersBusy.contains(id) else { return }
+        foldersBusy.insert(id)
+        folderProblems[id] = nil
+        let runner = CtlRunner(folder: t.folder, manifest: t.manifest)
+        Task {
+            let answer: Result<ToolFolders, Error> = await Self.run(runner, ToolFolders.arguments(change))
+            foldersBusy.remove(id)
+            switch answer {
+            case .success(let f):
+                folders[id] = f
+                if f.changed == true, entry(id)?.loadedStatus?.running == true { needsRestart.insert(id) }
+            case .failure(let e):
+                folderProblems[id] = (e as? CtlError)?.sentence ?? e.localizedDescription
+            }
+        }
+    }
+
     // MARK: Updates (spec 0024)
 
     func checkUpdates(_ id: String) {

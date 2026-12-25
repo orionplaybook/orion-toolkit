@@ -13,9 +13,7 @@ import copy
 import io
 import json
 import os
-import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -243,6 +241,7 @@ class ContractExamples(unittest.TestCase):
             "`models list --json`": ["ctl-models-list.schema.json"],
             "`models discover --json`": ["ctl-models-discover.schema.json"],
             "`update --check --json`": ["ctl-update-check.schema.json"],
+            "`folders list --json`": ["ctl-folders-list.schema.json"],
             "`autoupdate status --json`": ["ctl-autoupdate-status.schema.json"],
             "JSON output": ["ctl-error.schema.json"],
         }
