@@ -9,6 +9,7 @@ struct ModelsView: View {
     @State private var removing: String?
     @State private var renaming: Renaming?
     @State private var freeing = false
+    @State private var adding: ModelCandidates.Candidate?
 
     private var id: String { entry.id }
 
@@ -38,10 +39,21 @@ struct ModelsView: View {
                              load: ModelsPanel.canLoad(m, manifest) ? { model.loadModel(m.name, on: id) } : nil,
                              unload: ModelsPanel.canUnload(m, manifest) ? { model.unloadModel(m.name, on: id) } : nil,
                              busy: model.isBusy(id),
-                             kept: model.advancedMode && manifest.has("models.remove") && m.removable == false && m.default != true)
+                             kept: model.advancedMode && manifest.has("models.remove") && m.removable == false && ModelsPanel.defaultText(m) == nil)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
+            if let available = known?.available, !available.isEmpty, manifest.has("models.add") {
+                Card {
+                    Label("Not installed", systemImage: "arrow.down.circle").font(.headline)
+                    ForEach(available) { c in
+                        if c.id != available.first?.id { Divider() }
+                        AvailableRow(c: c, busy: model.isBusy(id)) { adding = c }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .sheet(item: $adding) { c in AddModelSheet(entry: entry, candidate: c) }
+            }
             if let run = model.longRuns[id], run.kind == .models {
                 Card { LongRunBox(run: run, title: model.modelChanges[id] ?? "Changing the models") { model.stopLong(id) } close: { model.closeLong(id) } }
                     .fixedSize(horizontal: false, vertical: true)
@@ -114,6 +126,7 @@ struct ModelRow: View {
                     HStack(spacing: 8) { Spacer(minLength: 0); buttons }
                 }
             }
+            if let repo = m.repo { RepoLine(repo: repo, revision: m.revision) }
             if let about = m.description, !about.isEmpty {
                 Text(about).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -124,7 +137,7 @@ struct ModelRow: View {
     @ViewBuilder private var title: some View {
         Text(m.name).font(.body.weight(.medium)).textSelection(.enabled).lineLimit(1)
         Text(ModelsPanel.kindTitle(m.kind)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-        if m.default == true { Tag(text: "Default", tint: .accentColor) }
+        if let text = ModelsPanel.defaultText(m) { Tag(text: text, tint: .accentColor) }
         if kept { Tag(text: "In use", tint: .secondary).help("The settings of this tool use it, so it cannot be removed") }
         if m.loaded == true { Tag(text: "In memory", tint: .green) }
     }
@@ -164,6 +177,43 @@ struct ModelRow: View {
         // The licence is usually the end of the description already.
         if let l = m.licence, m.description?.localizedCaseInsensitiveContains(l) != true { parts.append(l) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// The exact model, as Hugging Face names it.
+struct RepoLine: View {
+    let repo: String
+    var revision: String?
+
+    var body: some View {
+        Group {
+            if let page = ModelsPanel.page(repo) { Link(repo, destination: page) } else { Text(repo).foregroundStyle(.secondary).textSelection(.enabled) }
+        }
+        .font(.callout).lineLimit(1).truncationMode(.middle)
+        .help(revision.map { "\(repo), version \($0.prefix(10))" } ?? repo)
+    }
+}
+
+/// A model that comes with the tool and is not installed.
+struct AvailableRow: View {
+    let c: ModelCandidates.Candidate
+    let busy: Bool
+    let add: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(c.name ?? c.repo).font(.body.weight(.medium)).textSelection(.enabled).lineLimit(1)
+                Text(ModelsPanel.kindTitle(c.kind)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 8)
+                if let size = ModelsPanel.gb(c.sizeGB) { Text(size).font(.callout.monospacedDigit()).foregroundStyle(.secondary).help("Size of the download") }
+                Button("Add…", action: add).controlSize(.small).disabled(busy)
+            }
+            RepoLine(repo: c.repo)
+            if let note = c.note, !note.isEmpty {
+                Text(note).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

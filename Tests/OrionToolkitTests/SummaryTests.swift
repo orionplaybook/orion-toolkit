@@ -1,0 +1,41 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import OrionKit
+@testable import OrionToolkit
+
+/// The dot says whether the app can use a tool (spec 0051).
+@MainActor @Suite struct SummaryTests {
+    private func entry(running: Bool, features: String = #""status", "tokens", "folders""#) throws -> ToolEntry {
+        let manifest = try JSONDecoder().decode(ToolManifest.self, from: Data(#"""
+        {"contract": 1, "id": "dot-test", "name": "Dot", "summary": "A test.", "kind": "server", "repository": "https://example.invalid/x",
+         "ctl": "ctl", "features": [\#(features)], "install": {"script": "ctl", "installed_when": "ctl"}}
+        """#.utf8))
+        let status = try JSONDecoder().decode(ToolStatus.self, from: Data(#"""
+        {"installed": true, "running": \#(running), "service": "running", "message": "The tool's own line."}
+        """#.utf8))
+        return ToolEntry(tool: DiscoveredTool(id: "dot-test", known: nil, presence: .ready(folder: URL(fileURLWithPath: "/nowhere"), manifest: manifest, installed: true)),
+                         status: .loaded(status))
+    }
+
+    @Test func orangeOnlyWhenThereIsSomethingToDo() throws {
+        let on = try entry(running: true)
+        for state in [AccessState.none, .lostHere, .revokedThere] {
+            let s = ToolSummary(entry: on, installing: false, access: state)
+            #expect(s.level == .attention && s.headline.hasPrefix("Running, but the app"))
+            #expect(StateLevel.worst([.good, s.level]) == .attention)
+        }
+        #expect(ToolSummary(entry: on, installing: false, access: .granted(since: nil)).level == .good)
+        #expect(ToolSummary(entry: on, installing: false, access: nil).level == .good)
+        let off = ToolSummary(entry: try entry(running: false), installing: false, access: AccessState.none)
+        #expect(off.level == .attention && off.headline == "The tool's own line.")
+        #expect(ToolSummary(entry: try entry(running: true, features: #""status""#), installing: false, access: AccessState.none).level == .good)
+    }
+
+    @Test func theModelPassesOnWhatItKnowsOfTheAccess() throws {
+        let model = AppModel(), on = try entry(running: true)
+        #expect(model.summary(on).level == .good)
+        model.access["dot-test"] = AccessInfo(consumers: [], hasToken: false)
+        #expect(model.summary(on).level == .attention)
+    }
+}

@@ -87,6 +87,11 @@ struct AdvancedSection: View {
                     if manifest.has("folders"), case .tool(let t) = chosen {
                         VStack(alignment: .leading, spacing: 18) {
                             if model.folders[entry.id].map({ $0.usedBy == t.name }) == true { FoldersView(entry: entry) }
+                            // Never read, so what uses them is not known either.
+                            else if model.folders[entry.id] == nil, let problem = model.folderProblems[entry.id] {
+                                Label("The folders could not be read. \(problem)", systemImage: "exclamationmark.triangle.fill")
+                                    .symbolRenderingMode(.multicolor).font(.callout)
+                            }
                         }
                         .task(id: "\(entry.id) \(t.name)") { model.changeFolders(on: entry.id) }
                     }

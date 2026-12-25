@@ -42,6 +42,8 @@ struct OrionToolkitApp: App {
             SettingsView()
                 .environment(model)
         }
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 640, height: 620)
     }
 }
 

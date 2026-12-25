@@ -172,7 +172,7 @@ struct ContentView: View {
     }
 }
 
-/// A small coloured dot: green running, orange needs something, grey not found.
+/// A small coloured dot: green ready to use, orange something to do first, red a fault, grey not found.
 struct StateDot: View {
     @Environment(AppModel.self) private var model
     let entry: ToolEntry
@@ -186,7 +186,7 @@ struct StateDot: View {
     }
 
     private var dot: some View {
-        let summary = ToolSummary(entry: entry, installing: model.isInstalling(entry.id))
+        let summary = model.summary(entry)
         return LevelDot(level: summary.level).help(summary.headline)
     }
 }

@@ -7,8 +7,32 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape") { GeneralSettings() }
             Tab("Tools", systemImage: "shippingbox") { ToolFolderSettings() }
         }
-        .frame(width: 640)
+        .frame(minWidth: 560, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
+        .background(ResizableWindow(name: "settings"))
     }
+}
+
+/// macOS gives a Settings window no edge to drag, whatever its content allows (spec 0053). The size
+/// and place are kept under `name`.
+struct ResizableWindow: NSViewRepresentable {
+    let name: String?
+
+    final class Probe: NSView {
+        var name: String?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.styleMask.insert(.resizable)
+            if let name { window.setFrameAutosaveName(name) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let view = Probe()
+        view.name = name
+        return view
+    }
+    func updateNSView(_ view: Probe, context: Context) {}
 }
 
 /// Appearance and how often figures and status are read (spec 0010).

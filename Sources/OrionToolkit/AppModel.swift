@@ -377,6 +377,13 @@ final class AppModel {
         access[id] = info
     }
 
+    /// For the dots in the menu and on Home (spec 0051). A change that is being made reads it again itself.
+    private func loadAllAccess() async {
+        await withTaskGroup(of: Void.self) { group in
+            for e in tokenTools where access[e.id]?.busy != true { group.addTask { await self.loadAccess(e.id) } }
+        }
+    }
+
     enum AccessAction { case give, setUpAgain, remove }
 
     func changeAccess(_ action: AccessAction, _ id: String) async {
@@ -650,6 +657,7 @@ final class AppModel {
         // second, which would turn CPU into a figure measured over a few milliseconds.
         if Date().timeIntervalSince(lastSample ?? .distantPast) > 1 { sampleNow() }
         if statusPanelOpen, case .tool(let id) = selection { await loadDetails(id) }
+        await loadAllAccess()
         refreshModelsSoon(onlyMissing: true)  // a tool found or started since: no 5-minute wait
     }
 

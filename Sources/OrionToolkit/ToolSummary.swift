@@ -8,7 +8,8 @@ struct ToolSummary {
     let headline: String
     let level: Level
 
-    init(entry: ToolEntry, installing: Bool) {
+    /// `access` is nil while it is not known: orange is only for something the user can do (spec 0051).
+    init(entry: ToolEntry, installing: Bool, access: AccessState? = nil) {
         switch entry.tool.presence {
         case .notFound:
             (headline, level) = ("Not found on this Mac", .absent)
@@ -34,6 +35,10 @@ struct ToolSummary {
                 // The tool's own one-line message (spec 0009), coloured by what it says.
                 if manifest.has("setup"), let needed = s.setupNeeded {
                     (headline, level) = (needed, .attention)
+                } else if manifest.kind == .server, s.running, manifest.has("tokens"), access == AccessState.none {
+                    (headline, level) = ("Running, but the app has no access", .attention)
+                } else if manifest.kind == .server, s.running, manifest.has("tokens"), access == .lostHere || access == .revokedThere {
+                    (headline, level) = ("Running, but the app's access was lost", .attention)
                 } else if manifest.kind == .cli || s.running {
                     (headline, level) = (s.message, .good)
                 } else {

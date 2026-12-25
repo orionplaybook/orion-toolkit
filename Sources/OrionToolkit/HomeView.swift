@@ -120,7 +120,7 @@ struct ToolCard: View {
     let figures: [ToolModels.Figure]
 
     var body: some View {
-        let summary = ToolSummary(entry: entry, installing: model.isInstalling(entry.id))
+        let summary = model.summary(entry)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: entry.tool.known?.symbol ?? "shippingbox")

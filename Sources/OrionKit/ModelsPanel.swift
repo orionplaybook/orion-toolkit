@@ -66,6 +66,15 @@ public enum ModelsPanel {
     public static func defaults(_ model: ToolModels.Model, _ manifest: ToolManifest) -> [ToolModels.Use] {
         manifest.has("models.default") ? model.canDefault ?? [] : []
     }
+    /// "Default for new images and edits"; nil for a model that is no default.
+    public static func defaultText(_ model: ToolModels.Model) -> String? {
+        if let titles = model.defaultTitles, !titles.isEmpty { return "Default for " + titles.formatted(.list(type: .and).locale(Locale(identifier: "en_GB"))) }
+        return model.default == true ? "Default" : nil
+    }
+    /// A model's page on Hugging Face; nil when its `repo` is not a name there.
+    public static func page(_ repo: String) -> URL? {
+        repo.wholeMatch(of: /[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*/) == nil ? nil : URL(string: "https://huggingface.co/\(repo)")
+    }
     public static func rename(name: String, to new: String) -> [String] { ["models", "rename", name, new] }
     public static func canRename(_ model: ToolModels.Model, _ manifest: ToolManifest) -> Bool {
         manifest.has("models.rename") && model.renamable == true

@@ -14,9 +14,13 @@ extension AppModel {
 
     func count(in group: ToolGroup) -> Int { group == .engines ? 1 : entries(in: group).count }
 
+    func summary(_ e: ToolEntry) -> ToolSummary {
+        ToolSummary(entry: e, installing: isInstalling(e.id), access: access[e.id]?.state)
+    }
+
     func worst(in group: ToolGroup) -> StateLevel {
         if group == .engines { return lmStudio?.level ?? .absent }
-        return .worst(entries(in: group).map { ToolSummary(entry: $0, installing: isInstalling($0.id)).level })
+        return .worst(entries(in: group).map { summary($0).level })
     }
 
     func isOpen(_ group: ToolGroup, in place: Place) -> Binding<Bool> {

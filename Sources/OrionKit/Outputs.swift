@@ -168,6 +168,7 @@ public struct ToolModels: Decodable, Sendable, Equatable {
         public let description: String?
         /// Where it came from on Hugging Face, its licence, and its other names (spec 0020).
         public let repo: String?
+        public let revision: String?
         public let licence: String?
         public let aliases: [String]?
         /// `models remove` can take it out; never true for a default model.
@@ -175,12 +176,14 @@ public struct ToolModels: Decodable, Sendable, Equatable {
         /// `models rename` can give it another name; and what `models default` can make it the default for (spec 0039).
         public let renamable: Bool?
         public let canDefault: [Use]?
+        /// What it is the default for now, in the same words (spec 0052).
+        public let defaultTitles: [String]?
         public let details: Details?
         enum CodingKeys: String, CodingKey {
-            case details, name, kind, loaded, busy, `default`, repo, licence, aliases, removable, renamable
+            case details, name, kind, loaded, busy, `default`, repo, revision, licence, aliases, removable, renamable
             case sizeGB = "size_gb", memoryGB = "memory_gb", contextLength = "context_length", lastUsed = "last_used"
             case usedBy = "used_by", defaultFor = "default_for", description
-            case canDefault = "can_default"
+            case canDefault = "can_default", defaultTitles = "default_titles"
         }
     }
     /// One thing a model can be the default for: "transcription", "new images"...
@@ -235,6 +238,8 @@ public struct ToolModels: Decodable, Sendable, Equatable {
     public let figures: [Figure]?
     public var earlier: [Earlier]? = nil
     public var unused: [Unused]? = nil
+    /// Models that come with the tool and are not installed (spec 0052).
+    public var available: [ModelCandidates.Candidate]? = nil
 
     /// The names of the models a tool or action takes, in the tool's order.
     public func names(for user: String) -> [String] {

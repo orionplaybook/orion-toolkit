@@ -79,6 +79,21 @@ private func manifest(_ features: [String]) throws -> ToolManifest {
         #expect(ModelsPanel.load(name: "a") == ["models", "load", "a"])
     }
 
+    /// Spec 0052.
+    @Test func whatIsTheDefaultForWhatAndWhatCanBeAdded() throws {
+        let m = try models("""
+        {"models": [{"name": "a", "kind": "image", "default": true, "default_titles": ["new images"], "repo": "org/A-q8", "revision": "abc"},
+                    {"name": "b", "kind": "image", "default": false, "default_titles": ["new images", "edits"]},
+                    {"name": "c", "kind": "tts", "default": true}, {"name": "d", "kind": "tts", "default": false, "default_titles": []}],
+         "available": [{"name": "up", "repo": "org/Up", "kind": "upscale", "size_gb": 7.3, "licence": null, "note": "Enlarges."}]}
+        """)
+        #expect(m.models.map(ModelsPanel.defaultText) == ["Default for new images", "Default for new images and edits", "Default", nil])
+        #expect(m.models[0].revision == "abc" && m.available?.map(\.name) == ["up"] && m.available?[0].sizeGB == 7.3)
+        #expect(ModelsPanel.page("org/A-q8")?.absoluteString == "https://huggingface.co/org/A-q8")
+        #expect(ModelsPanel.page("/opt/a/model") == nil && ModelsPanel.page("plain") == nil)
+        #expect(try models(#"{"models": []}"#).available == nil)
+    }
+
     /// Spec 0039.
     @Test func renamingAndTheDefault() throws {
         let m = try models("""

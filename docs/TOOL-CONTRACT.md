@@ -303,6 +303,17 @@ for: `[ { "title": "transcription" } ]`, or, when the tool has more than one def
 Make Default, as a menu when there are several, and passes `for` as `--for`. `title` completes the
 sentence "the default for ...". Empty or absent: no button, as for the model that is the default already.
 
+`default_titles` (optional) lists what a model is the default for now, in the same words:
+`["new images", "edits"]`. The app shows "Default for new images and edits" beside its name; without
+the field, a model whose `default` is `true` shows "Default".
+
+The app shows a model's `repo` below its name, with a link to its page on Hugging Face, and its `revision` in the help.
+
+For a tool with `models.add`, an optional top-level `available` lists the models that come with the tool
+but are not installed: `[ { "name": "upscaler", "repo": "org/Model", "kind": "upscale", "size_gb": 7.3,
+"licence": "Apache-2.0", "note": "Enlarges an image." } ]`. The app offers to add each one, with
+`models add NAME REPO`.
+
 For a tool with `models.rename`, the app shows Rename for each model whose `renamable` is `true`: those
 the user added, not those that came with the tool.
 

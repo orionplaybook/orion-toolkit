@@ -26,6 +26,12 @@
         "$ref": "#/$defs/earlier"
       }
     },
+    "available": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/available"
+      }
+    },
     "unused": {
       "type": "array",
       "items": {
@@ -137,6 +143,13 @@
             "minLength": 1
           }
         },
+        "default_titles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "used_by": {
           "type": "array",
           "items": {
@@ -214,6 +227,23 @@
             "minLength": 1
           }
         }
+      }
+    },
+    "available": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "repo",
+        "kind"
+      ],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "repo": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "size_gb": { "type": ["number", "null"], "minimum": 0 },
+        "licence": { "type": ["string", "null"] },
+        "note": { "type": ["string", "null"] }
       }
     },
     "unused": {
