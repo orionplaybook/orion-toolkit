@@ -15,6 +15,10 @@ struct ToolView: View {
                 if let problem = model.serviceProblems[entry.id] {
                     ServiceProblem(problem: problem) { model.serviceProblems[entry.id] = nil }
                 }
+                if entry.tool.manifest?.hasUnknownFields == true {
+                    Text("This tool has something that this version of the app does not know. Update the app to use it.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 if case .ready(let folder, let manifest, true) = entry.tool.presence {
                     if manifest.has("setup"), let needed = entry.loadedStatus?.setupNeeded {
                         SetupNeeded(entry: entry, needed: needed).fixedSize(horizontal: false, vertical: true)
@@ -79,7 +83,8 @@ struct ToolView: View {
                 }
             }
         case .unusable(let folder, let problem):
-            Card(title: "Its description file has problems", symbol: "exclamationmark.triangle") {
+            Card(title: problem.isNewer ? "Needs a newer version of this app" : "Its description file has problems",
+                 symbol: problem.isNewer ? "arrow.down.circle" : "exclamationmark.triangle") {
                 FolderLine(folder: folder)
                 ForEach(problem.sentences, id: \.self) { Text("• " + $0) }
             }

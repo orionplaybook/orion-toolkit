@@ -100,6 +100,8 @@ public struct ToolManifest: Codable, Sendable, Equatable {
     public let requires: Requires?
     public let memoryGB: Memory?
     public let actions: [Action]?
+    /// It has fields that this app does not know, and works without them (spec 0067). Not in the file.
+    public var hasUnknownFields = false
 
     enum CodingKeys: String, CodingKey {
         case contract, id, name, summary, kind, repository, ctl, install, features, mcp, requires
@@ -117,7 +119,17 @@ public enum ManifestProblem: Error, Sendable, Equatable {
     case unreadable(String)
     case contractTooNew(Int)
     case contractTooOld(Int)
+    /// Fields that this app does not know, beside other problems: the tool is probably newer.
+    case newer([String])
     case invalid([String])
+
+    /// Settled by updating the app.
+    public var isNewer: Bool {
+        switch self {
+        case .contractTooNew, .newer: true
+        case .unreadable, .contractTooOld, .invalid: false
+        }
+    }
 
     public var sentences: [String] {
         switch self {
@@ -127,6 +139,8 @@ public enum ManifestProblem: Error, Sendable, Equatable {
             return ["This tool follows contract \(v); this app knows up to \(supportedContracts.upperBound). Update the app."]
         case .contractTooOld(let v):
             return ["This tool follows contract \(v); this app needs at least \(supportedContracts.lowerBound). Update this tool."]
+        case .newer(let list):
+            return ["This tool seems to be made for a newer version of this app. Update the app."] + list
         case .invalid(let list):
             return list
         }
@@ -154,15 +168,18 @@ public enum ManifestReader {
         }
         // Every problem the schema would find, not only the first one decoding meets.
         let shapeProblems = ManifestShape.problems(object)
-        if !shapeProblems.isEmpty { return .failure(.invalid(shapeProblems)) }
-        let manifest: ToolManifest
+        let unknown = shapeProblems.contains(where: ManifestShape.isUnknownField)
+        func failure(_ list: [String]) -> Result<ToolManifest, ManifestProblem> { .failure(unknown ? .newer(list) : .invalid(list)) }
+        if !shapeProblems.allSatisfy(ManifestShape.isUnknownField) { return failure(shapeProblems) }
+        var manifest: ToolManifest
         do {
             manifest = try JSONDecoder().decode(ToolManifest.self, from: data)
         } catch {
-            return .failure(.invalid([describe(error)]))
+            return failure(shapeProblems + [describe(error)])
         }
+        manifest.hasUnknownFields = unknown
         let problems = check(manifest, folder: folder)
-        return problems.isEmpty ? .success(manifest) : .failure(.invalid(problems))
+        return problems.isEmpty ? .success(manifest) : failure(shapeProblems + problems)
     }
 
     /// The contract's rules that decoding alone does not enforce.

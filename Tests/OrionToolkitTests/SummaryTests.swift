@@ -6,13 +6,13 @@ import Testing
 
 /// The dot says whether the app can use a tool (spec 0051).
 @MainActor @Suite struct SummaryTests {
-    private func entry(running: Bool, features: String = #""status", "tokens", "folders""#) throws -> ToolEntry {
+    private func entry(running: Bool, features: String = #""status", "tokens", "folders""#, more: String = "") throws -> ToolEntry {
         let manifest = try JSONDecoder().decode(ToolManifest.self, from: Data(#"""
         {"contract": 1, "id": "dot-test", "name": "Dot", "summary": "A test.", "kind": "server", "repository": "https://example.invalid/x",
          "ctl": "ctl", "features": [\#(features)], "install": {"script": "ctl", "installed_when": "ctl"}}
         """#.utf8))
         let status = try JSONDecoder().decode(ToolStatus.self, from: Data(#"""
-        {"installed": true, "running": \#(running), "service": "running", "message": "The tool's own line."}
+        {"installed": true, "running": \#(running), "service": "running", "message": "The tool's own line."\#(more)}
         """#.utf8))
         return ToolEntry(tool: DiscoveredTool(id: "dot-test", known: nil, presence: .ready(folder: URL(fileURLWithPath: "/nowhere"), manifest: manifest, installed: true)),
                          status: .loaded(status))
@@ -37,6 +37,44 @@ import Testing
         #expect(model.summary(on).level == .good)
         model.access["dot-test"] = AccessInfo(consumers: [], hasToken: false)
         #expect(model.summary(on).level == .attention)
+    }
+
+    /// The button at the bottom of the menu: the app alone while it has a new version (spec 0067).
+    @Test func theButtonIsAboutTheAppFirst() throws {
+        let model = AppModel()
+        let clone = GitClone(root: URL(fileURLWithPath: "/nowhere"), remote: "origin", ref: "refs/heads/main", url: nil)
+        let tool = NewVersion(id: "x", names: ["Dot"], tools: ["dot-test"], hasApp: false, clone: clone, byHand: nil, page: nil)
+        let app = try #require(AppRelease.new("2.0", running: "1.0", name: "the app"))
+        model.look.new = [tool, app]
+        let first = try #require(model.updatePlans.first)
+        #expect(model.updatePlans.count == 1 && first.new == [app] && first.isTheApp && first.ids.isEmpty)
+        #expect(first.title == "Get the new version of the app?")
+        #expect(first.question.hasSuffix("The tools have new versions too. The new app offers them."))
+        model.look.new = [app]
+        #expect(model.updatePlans.first?.question.contains("The tools have") == false)
+        model.look.new = [tool]
+        #expect(model.updatePlans.map(\.new) == [[tool]] && model.updatePlans.first?.isTheApp == false)
+        // A server that runs an old version has a button of its own while the app waits, and shares it with the tools.
+        model.entries = [try entry(running: true, more: #", "version": "1.1", "details": {"running_version": "1.0"}"#)]
+        let other = NewVersion(id: "y", names: ["Other"], tools: ["other"], hasApp: false, clone: clone, byHand: nil, page: nil)
+        model.look.new = [app]
+        #expect(model.updatePlans.map(\.new) == [[app], []] && model.updatePlans.map(\.old) == [[], ["dot-test"]])
+        model.look.new = [other]
+        #expect(model.updatePlans.map(\.new) == [[other]] && model.updatePlans.map(\.old) == [["dot-test"]])
+        model.look.new = []
+        #expect(model.updatePlans.map(\.old) == [["dot-test"]])
+        model.entries = []
+        #expect(model.updatePlans.isEmpty)
+    }
+
+    @Test func aToolThatIsAheadOfTheAppIsOrange() {
+        func summary(_ problem: ManifestProblem) -> ToolSummary {
+            ToolSummary(entry: ToolEntry(tool: DiscoveredTool(id: "dot-test", known: nil, presence: .unusable(folder: URL(fileURLWithPath: "/nowhere"), problem: problem))),
+                        installing: false)
+        }
+        let newer = summary(.newer(["colour: unknown field"]))
+        #expect(newer.level == .attention && newer.headline == "Needs a newer version of this app")
+        #expect(summary(.invalid(["id: missing (required)"])).level == .problem)
     }
 
     /// A command started while the statuses are read again, after another one, keeps its box.

@@ -66,6 +66,29 @@ import Testing
         #expect(tools[0].presence.folder?.lastPathComponent == "my-fake")
     }
 
+    /// What Settings says of each folder (spec 0067).
+    @Test func howEachFolderWasFound() throws {
+        let t = try TempFolder()
+        defer { withExtendedLifetime(t) {} }
+        let near = try t.folder("near"), tools = try t.folder("tools")
+        try t.file("tools/fake-tool/orion-tool.json", manifestJSON())
+        func use(_ saved: [String: String] = [:]) -> DiscoveredTool {
+            ToolDiscovery(searchRoots: [near], savedFolders: saved, catalog: catalog, toolsFolder: tools).discover()[0]
+        }
+        #expect(use().folderInUse.how == "In the tools folder")
+        #expect(use().folderInUse.path?.hasSuffix("/tools/fake-tool") == true)
+        try t.file("near/fake-tool/orion-tool.json", manifestJSON())
+        #expect(use().folderInUse.how == "Next to the app")
+        #expect(use().folderInUse.path?.hasSuffix("/near/fake-tool") == true)
+        let chosen = tools.appendingPathComponent("fake-tool").path
+        #expect(use(["fake": chosen]).folderInUse == (path: chosen, how: "Chosen"))
+        #expect(use(["fake": "/nowhere/x"]).folderInUse == (path: "/nowhere/x", how: "Chosen, but it is gone"))
+        // Reset is there for these two only.
+        #expect(use(["fake": chosen]).place == .chosen && use(["fake": "/nowhere/x"]).place == .chosen && use().place == .nextToApp)
+        let absent = ToolDiscovery(searchRoots: [near], catalog: catalog).discover()[1].folderInUse
+        #expect(absent.path == nil && absent.how == "Not on this Mac")
+    }
+
     @Test func savedFolderMissing() throws {
         let t = try TempFolder()
         defer { withExtendedLifetime(t) {} }

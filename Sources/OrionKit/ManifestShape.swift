@@ -5,6 +5,9 @@ import Foundation
 /// scripts/check_tool.py where they overlap. Keep the two in step: the shared fixtures in
 /// Tests/fixtures/manifests are run through both.
 enum ManifestShape {
+    /// A field that this app does not know, perhaps because the tool is newer (spec 0067).
+    static func isUnknownField(_ problem: String) -> Bool { problem.hasSuffix(": unknown field") }
+
     private static let topKeys: Set<String> = ["contract", "id", "name", "summary", "kind", "repository",
                                                "ctl", "install", "features", "mcp", "requires",
                                                "memory_gb", "actions"]

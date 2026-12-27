@@ -19,7 +19,7 @@ struct ToolSummary {
             (headline, level) = ("Found, but needs an update to work with this app", .attention)
         case .unusable(_, let problem):
             switch problem {
-            case .contractTooNew: (headline, level) = ("Needs a newer version of this app", .attention)
+            case .contractTooNew, .newer: (headline, level) = ("Needs a newer version of this app", .attention)
             case .contractTooOld: (headline, level) = ("Needs an update to work with this app", .attention)
             default: (headline, level) = ("Its description file has problems", .problem)
             }

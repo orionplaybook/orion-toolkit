@@ -44,6 +44,29 @@ import Testing
         #expect(problems.contains("ctl: missing (required)"), "\(problems)")
     }
 
+    /// A tool newer than the app works without what the app does not know (spec 0067).
+    @Test func unknownFieldsAreLeftOut() throws {
+        let t = try TempFolder()
+        defer { withExtendedLifetime(t) {} }
+        let tool = try t.folder("tool")
+        func read(_ json: String) throws -> Result<ToolManifest, ManifestProblem>? {
+            try t.file("tool/orion-tool.json", json)
+            return ManifestReader.read(folder: tool)
+        }
+        #expect(try read(manifestJSON())?.get().hasUnknownFields == false)
+        let newer = #", "colour": "blue", "actions": [{"id": "go", "title": "Go", "args": ["go"], "icon": "star"}]"#
+        let m = try #require(try read(manifestJSON(extra: newer))).get()
+        #expect(m.hasUnknownFields && m.id == "fake" && m.actions?.first?.id == "go")
+        // Beside another problem, of the shape or between fields, the app is what to update first.
+        for json in [manifestJSON(id: "Bad Id", extra: newer), manifestJSON(features: ["config"], extra: newer)] {
+            guard case .failure(let problem)? = try read(json), case .newer(let list) = problem else { Issue.record("expected newer"); continue }
+            #expect(problem.isNewer && problem.sentences.first?.contains("Update the app") == true)
+            #expect(list.contains("colour: unknown field") && list.contains { !$0.hasSuffix("unknown field") })
+        }
+        guard case .failure(.invalid)? = try read(manifestJSON(id: "Bad Id")) else { Issue.record("expected invalid"); return }
+        #expect(!ManifestProblem.invalid([]).isNewer && ManifestProblem.contractTooNew(9).isNewer)
+    }
+
     @Test func rulesBetweenFields() throws {
         let t = try TempFolder()
         defer { withExtendedLifetime(t) {} }

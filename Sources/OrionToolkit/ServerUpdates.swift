@@ -11,8 +11,8 @@ struct ServerUpdates: View {
     @State private var asking = false
 
     var body: some View {
-        let plan = model.updatePlan, failed = model.failedUpgrades
-        if model.upgrading != nil || !plan.isEmpty || !failed.isEmpty || !model.look.new.isEmpty || model.look.terminal != nil || model.look.terminalProblem != nil {
+        let plans = model.updatePlans, failed = model.failedUpgrades
+        if model.upgrading != nil || !plans.isEmpty || !failed.isEmpty || !model.look.new.isEmpty || model.look.terminal != nil || model.look.terminalProblem != nil {
             VStack(alignment: .leading, spacing: 6) {
                 Divider()
                 NewVersionRow()
@@ -37,17 +37,19 @@ struct ServerUpdates: View {
                     if let problem = model.look.terminalProblem { WarningLine(text: problem) }
                     if model.look.terminal != nil {
                         Text("Updating in Terminal…").foregroundStyle(.secondary)
-                    } else if !plan.isEmpty {
-                        Button {
-                            if plan.asks { asked = plan; asking = true } else { model.updateAll(plan) }
-                        } label: {
-                            Label(plan.new.isEmpty ? String(plan.title.dropLast()) : "Get new version",
-                                  systemImage: plan.new.isEmpty ? "arrow.triangle.2.circlepath" : "arrow.down.circle")
-                                .frame(maxWidth: .infinity)
+                    } else {
+                        ForEach(plans, id: \.title) { plan in
+                            Button {
+                                if plan.asks { asked = plan; asking = true } else { model.updateAll(plan) }
+                            } label: {
+                                Label(plan.new.isEmpty ? String(plan.title.dropLast()) : plan.isTheApp ? "Get new version of the app" : "Get new version",
+                                      systemImage: plan.new.isEmpty ? "arrow.triangle.2.circlepath" : "arrow.down.circle")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .controlSize(.large)
+                            .disabled(!plan.ids.isEmpty && plan.ids.allSatisfy { model.isBusy($0) })
+                            .help(plan.help)
                         }
-                        .controlSize(.large)
-                        .disabled(!plan.ids.isEmpty && plan.ids.allSatisfy { model.isBusy($0) })
-                        .help(plan.help)
                     }
                 }
             }

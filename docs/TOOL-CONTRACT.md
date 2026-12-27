@@ -77,9 +77,12 @@ Checked by [`orion-tool.schema.json`](orion-tool.schema.json). Example:
 | `memory_gb` | no | `typical` and `max` memory in use, for the app's memory view. |
 | `actions` | no | Commands the app offers next to the MCP tools, see [Actions](#actions-commands-the-app-can-run). |
 
-Unknown fields are an error, so a typo does not pass unnoticed. A tool can add fields only
-through a new contract version. Unknown *features* are not an error: the app ignores a feature
-it does not know, so a new optional feature does not need a new contract version.
+Unknown fields are an error for the checker, so a typo does not pass unnoticed. The app leaves
+them out, and says on the tool's page that a newer app has more. So an *optional* field can be
+added here without a new contract version; a field that an app cannot do without needs one. App
+1.2.3 and older refuse a tool with a field they do not know. Unknown *features* are not an error:
+the app ignores a feature it does not know, so a new optional feature does not need a new
+contract version.
 
 ### Features
 
@@ -662,8 +665,8 @@ below, the `contract` field of each tool's manifest and `version --json`, and th
 and the checker support (`SUPPORTED_CONTRACTS` in `scripts/check_tool.py`).
 
 `contract` is an integer. It goes up when a required field, command or output changes or is
-removed, or when a new one becomes required. Adding an optional feature, action or `details`
-field does not change it.
+removed, or when a new one becomes required. Adding an optional feature, action, manifest
+field or `details` field does not change it.
 
 The app supports a range of contract versions. For a tool above that range it shows "This tool
 needs a newer version of the app"; below it, "Update this tool"; in both cases only the tool's
@@ -706,7 +709,8 @@ Before changing a tool's `ctl`, outputs or MCP tools:
   document and its schemas first and add a row to the table under [Versions](#versions); then
   raise `contract` in the app's supported range, then in each tool's manifest and
   `version --json`. Run the checker on every tool.
-- **A new optional field:** inside `details`, or through a contract change.
+- **A new optional field:** in an output, inside `details`. In the manifest, first in this document, the schema and the app, then in
+  the tool; publish the app before the tool.
 - **The tool's own version:** every change to a tool that its users get raises the last number of its
   version (`0.2.0` to `0.2.1`), once per commit that changes it, in every place the tool writes it. The
   app shows it in Details, so people can tell which version they have.

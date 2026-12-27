@@ -44,36 +44,47 @@ extension AppModel {
         var jobs: Set<String> = []
         var title = "", question = "", help = ""
         var ids: [String] { new.flatMap(\.tools) + old }
+        /// Only the app itself.
+        var isTheApp: Bool { new.count == 1 && new[0].hasApp && new[0].tools.isEmpty }
         var isEmpty: Bool { new.isEmpty && old.isEmpty }
         var asks: Bool { !new.isEmpty || !jobs.isEmpty }
     }
 
-    var updatePlan: UpdatePlan {
-        var plan = UpdatePlan()
+    /// One for each button. The app's new version has its own: a click on it restarts no server (spec 0067).
+    var updatePlans: [UpdatePlan] {
         // One Terminal window at a time: another clone with a script waits for the next click.
         var terminals = 0
-        plan.new = look.new.filter { v in
+        let offered = NewVersion.offered(look.new)
+        let new = offered.filter { v in
             if case .terminal = v.way { terminals += 1; return terminals == 1 }
-            return v.way != nil
+            return true
         }
-        let inNew = plan.new.flatMap(\.tools), old = oldServers
-        plan.old = entries.map(\.id).filter { id in
-            !inNew.contains(id) && (old.contains { $0.id == id } || unfinished.contains { $0.id == id })
+        let waiting = look.new.contains { $0.way != nil && !offered.contains($0) }
+        let inNew = new.flatMap(\.tools), servers = oldServers
+        let old = entries.map(\.id).filter { id in
+            !inNew.contains(id) && (servers.contains { $0.id == id } || unfinished.contains { $0.id == id })
         }
+        let app = UpdatePlan(new: new).isTheApp
+        return (app ? [plan(new, [], waiting: waiting), plan([], old)] : [plan(new, old, waiting: waiting)]).filter { !$0.isEmpty }
+    }
+
+    private func plan(_ new: [NewVersion], _ old: [String], waiting: Bool = false) -> UpdatePlan {
+        var plan = UpdatePlan(new: new, old: old)
         plan.jobs = Set(plan.ids.filter(hasJob))
         func name(_ id: String) -> String { entry(id)?.tool.name ?? id }
         let names = plan.old.map(name)
-        plan.title = !plan.new.isEmpty ? "Get \(plan.new.count == 1 ? "the new version" : "\(plan.new.count) new versions")?" : OldServer.title(names) + "?"
+        plan.title = plan.isTheApp ? "Get the new version of the app?" : !plan.new.isEmpty ? "Get \(plan.new.count == 1 ? "the new version" : "\(plan.new.count) new versions")?" : OldServer.title(names) + "?"
         let ready = entries.filter { if case .ready(_, _, true) = $0.tool.presence { true } else { false } }
         var lines: [String] = []
         if !plan.new.isEmpty {
             lines.append(NewVersion.question(plan.new, running: Set(ready.filter(restarts).map(\.id)), installed: Set(ready.map(\.id)), alsoUpdated: names))
         }
+        if waiting { lines.append("The \(plan.isTheApp ? "" : "other ")tools have new versions too. The new app offers them.") }
         if !plan.jobs.isEmpty {
             lines.append("The job running now on \(plan.ids.filter(plan.jobs.contains).map(name).joined(separator: " and ")) would be cut off.")
         }
         plan.question = lines.joined(separator: "\n\n")
-        let shown = old.filter { plan.old.contains($0.id) }
+        let shown = oldServers.filter { plan.old.contains($0.id) }
         plan.help = !plan.new.isEmpty ? "Asks first, and says what it updates."
             : ((shown.isEmpty ? [] : [OldServer.explanation(shown)])
                + unfinished.filter { e in !shown.contains { $0.id == e.id } }.map { "The last update of \($0.tool.name) did not finish." }).joined(separator: "\n")

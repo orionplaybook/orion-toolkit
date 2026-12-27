@@ -14,7 +14,7 @@ import Testing
             .filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }
     }
 
-    /// Shape problems plus the rules between fields, as ManifestReader applies them.
+    /// Shape problems plus the rules between fields, as strict as the checker: ManifestReader leaves out unknown fields.
     static func problems(_ object: [String: Any], folder: URL) throws -> [String] {
         let shape = ManifestShape.problems(object)
         if !shape.isEmpty { return shape }
@@ -54,8 +54,10 @@ import Testing
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         for folder in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
-            if case .failure(let problem)? = ManifestReader.read(folder: folder) {
-                Issue.record("\(folder.lastPathComponent): \(problem)")
+            switch ManifestReader.read(folder: folder) {
+            case .failure(let problem)?: Issue.record("\(folder.lastPathComponent): \(problem)")
+            case .success(let m)?: #expect(!m.hasUnknownFields, "\(folder.lastPathComponent) has a field that this app does not know")
+            case nil: break
             }
         }
     }

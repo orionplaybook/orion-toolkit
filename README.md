@@ -54,7 +54,8 @@ Once a week the app looks on GitHub for new versions of itself and of the tools 
 of the menu. Settings, General, has how often (also never) and **Check Now**. It asks with the `git` on this Mac and
 for the public page of the latest release, and sends nothing about you or your Mac.
 
-**Get new version** gets them. It first says what it updates and restarts, and asks. A tool is updated with
+**Get new version** gets them, the app first: while the app has a new version, that is all it gets, and the new app
+then offers the tools' new versions. It first says what it updates and restarts, and asks. A tool is updated with
 `git pull` in its folder and its own `scripts/upgrade.sh`; a stopped server stays stopped. A folder with changes of
 your own is left alone. For the app itself, the page of the latest release opens, or, if you built it from a clone,
 Terminal runs `scripts/upgrade.sh`.

@@ -121,6 +121,13 @@ public struct NewVersion: Sendable, Equatable, Identifiable {
         return lines.joined(separator: "\n")
     }
 
+    /// What a click gets now. The app comes first and alone, with the tools of its own clone: a tool must not get ahead of
+    /// the app that reads it. The new app offers the others (spec 0067).
+    public static func offered(_ all: [NewVersion]) -> [NewVersion] {
+        let can = all.filter { $0.way != nil }
+        return can.first(where: \.hasApp).map { [$0] } ?? can
+    }
+
     public var name: String { names.count == 1 ? names[0] : "the toolkit" }
 
     /// "New version of Voice", "3 new versions"

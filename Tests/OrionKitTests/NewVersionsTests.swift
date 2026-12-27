@@ -252,6 +252,22 @@ import Testing
         #expect(new(app: false, ["voice"], byHand: "No.", clone: clone).way == nil)
     }
 
+    /// A tool must not get ahead of the app that reads it (spec 0067).
+    @Test func theAppComesBeforeTheTools() {
+        let clone = GitClone(root: URL(fileURLWithPath: "/x"), remote: "origin", ref: "refs/heads/main", url: nil)
+        func new(_ id: String, app: Bool = false, byHand: String? = nil) -> NewVersion {
+            NewVersion(id: id, names: [id], tools: app ? [] : [id], hasApp: app, clone: clone, byHand: byHand, page: nil)
+        }
+        let tools = [new("voice"), new("image")]
+        func app(running: String) -> [NewVersion] { AppRelease.new("2.0", running: running, name: "the app").map { [$0] } ?? [] }
+        #expect(NewVersion.offered(tools + app(running: "1.0")).map(\.id) == [VersionedFolder.appID])
+        // The same answers of GitHub, read by the new app.
+        #expect(NewVersion.offered(tools + app(running: "2.0")) == tools)
+        // An app that cannot be got from here keeps nobody waiting.
+        #expect(NewVersion.offered([new("app", app: true, byHand: "No.")] + tools) == tools)
+        #expect(NewVersion.offered([new("voice", byHand: "No.")]).isEmpty)
+    }
+
     @Test func theQuestionNamesWhatIsUpdatedAndRestarted() {
         let clone = GitClone(root: URL(fileURLWithPath: "/x"), remote: "origin", ref: "refs/heads/main", url: "https://github.com/a/voice")
         func tool(_ id: String, byHand: String? = nil) -> NewVersion {

@@ -154,27 +154,7 @@ struct ToolFolderSettings: View {
             }
             AccessSettings()
             Section {
-                ForEach(Catalog.tools.sorted { $0.name < $1.name }) { tool in
-                    LabeledContent {
-                        HStack {
-                            Text(model.savedFolders[tool.id] ?? "Next to the app (../\(tool.folder))")
-                                .font(.callout.monospaced())
-                                .foregroundStyle(model.savedFolders[tool.id] == nil ? .secondary : .primary)
-                                .lineLimit(1).truncationMode(.middle)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Button("Choose…") {
-                                if let path = chooseFolder(prompt: "Use This Folder") {
-                                    model.setFolder(path, for: tool.id)
-                                }
-                            }
-                            if model.savedFolders[tool.id] != nil {
-                                Button("Reset") { model.setFolder(nil, for: tool.id) }
-                            }
-                        }
-                    } label: {
-                        Label(tool.name, systemImage: tool.symbol)
-                    }
-                }
+                ForEach(Catalog.tools.sorted { $0.name < $1.name }) { ToolFolderRow(tool: $0) }
             } header: {
                 Text("Where each tool is")
             } footer: {
@@ -244,5 +224,36 @@ struct AccessSettings: View {
 
     static func removable(_ info: AccessInfo?) -> Bool {
         info?.hasToken == true || info?.consumers?.contains { $0.name == AppAccess.consumer } == true
+    }
+}
+
+/// One tool, and below it the folder in use: the same form for every tool, whatever the length of the path (spec 0067).
+private struct ToolFolderRow: View {
+    @Environment(AppModel.self) private var model
+    let tool: KnownTool
+
+    var body: some View {
+        let use = model.entry(tool.id)?.tool.folderInUse ?? (path: nil, how: "Looking…")
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                // Symbols differ in width; the names start at the same place.
+                Image(systemName: tool.symbol).frame(width: 20)
+                Text(tool.name)
+                Spacer()
+                if use.path != nil { Text(use.how).font(.callout).foregroundStyle(.secondary) }
+            }
+            HStack {
+                Text(use.path ?? use.how)
+                    .font(use.path == nil ? .callout : .callout.monospaced())
+                    .foregroundStyle(use.path == nil ? .secondary : .primary)
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(use.path ?? "")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Choose…") {
+                    if let path = chooseFolder(prompt: "Use This Folder") { model.setFolder(path, for: tool.id) }
+                }
+                if model.entry(tool.id)?.tool.place == .chosen { Button("Reset") { model.setFolder(nil, for: tool.id) } }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

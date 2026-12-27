@@ -23,15 +23,28 @@ public enum ToolPresence: Sendable, Equatable {
 
 /// One entry in the app's sidebar.
 public struct DiscoveredTool: Sendable, Identifiable, Equatable {
+    /// How its folder was found (spec 0067).
+    public enum Place: String, Sendable { case chosen = "Chosen", nextToApp = "Next to the app", toolsFolder = "In the tools folder" }
+
     public let id: String
     public let known: KnownTool?
     public let presence: ToolPresence
+    public var place: Place?
+
+    /// The folder in use, and how it was found, for Settings.
+    public var folderInUse: (path: String?, how: String) {
+        switch presence {
+        case .notFound: (nil, "Not on this Mac")
+        case .savedFolderMissing(let path): (path, "Chosen, but it is gone")
+        case .noManifest(let f), .unusable(let f, _), .ready(let f, _, _): (f.path, place?.rawValue ?? "")
+        }
+    }
 
     /// The same tool while its install has not finished: the file that says "installed" can exist
     /// long before the end (the models come after it).
     public var withUnfinishedInstall: DiscoveredTool {
         guard case .ready(let folder, let manifest, true) = presence else { return self }
-        return DiscoveredTool(id: id, known: known, presence: .ready(folder: folder, manifest: manifest, installed: false))
+        return DiscoveredTool(id: id, known: known, presence: .ready(folder: folder, manifest: manifest, installed: false), place: place)
     }
 
     public var name: String {
@@ -88,7 +101,9 @@ public struct ToolDiscovery: Sendable {
 
         for known in catalog {
             let presence: ToolPresence
+            var place: DiscoveredTool.Place?
             if let saved = savedFolders[known.id] {
+                place = .chosen
                 let url = URL(fileURLWithPath: (saved as NSString).expandingTildeInPath)
                 if !isDirectory(url) {
                     presence = .savedFolderMissing(saved)
@@ -101,15 +116,15 @@ public struct ToolDiscovery: Sendable {
             } else {
                 var looked: [String] = []
                 var found: URL?
-                for root in searchRoots + (toolsFolder.map { [$0] } ?? []) {
+                for (root, from) in searchRoots.map({ ($0, DiscoveredTool.Place.nextToApp) }) + (toolsFolder.map { [($0, .toolsFolder)] } ?? []) {
                     let candidate = root.appendingPathComponent(known.folder)
                     looked.append(candidate.path)
-                    if isDirectory(candidate) { found = candidate; break }
+                    if isDirectory(candidate) { (found, place) = (candidate, from); break }
                 }
                 presence = found.map(Self.presence(at:)) ?? .notFound(looked: looked)
             }
             if let f = presence.folder { usedFolders.insert(f.standardizedFileURL.path) }
-            result.append(DiscoveredTool(id: known.id, known: known, presence: presence))
+            result.append(DiscoveredTool(id: known.id, known: known, presence: presence, place: place))
         }
 
         // Tools that follow the contract but are not in the catalog: in the folders that hold the
