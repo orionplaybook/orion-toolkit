@@ -36,9 +36,9 @@ struct ToolSummary {
                 if manifest.has("setup"), let needed = s.setupNeeded {
                     (headline, level) = (needed, .attention)
                 } else if manifest.kind == .server, s.running, manifest.has("tokens"), access == AccessState.none {
-                    (headline, level) = ("Running, but the app has no access", .attention)
+                    (headline, level) = (NoAccess.headline, .attention)
                 } else if manifest.kind == .server, s.running, manifest.has("tokens"), access == .lostHere || access == .revokedThere {
-                    (headline, level) = ("Running, but the app's access was lost", .attention)
+                    (headline, level) = ("Running, but this app's access was lost", .attention)
                 } else if manifest.kind == .cli || s.running {
                     (headline, level) = (s.message, .good)
                 } else {

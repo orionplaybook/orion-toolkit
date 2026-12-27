@@ -132,6 +132,13 @@ import Testing
         #expect(FormBuilder.shortNames(["Edit image", "Make image", "Edit"]) == ["Edit image", "Make image", "Edit"])
     }
 
+    @Test func theNamesAToolGivesItselfInTheSwitch() {
+        #expect(FormBuilder.switchNames(["Get Long Report Name", "Create image", "Edit image"], given: ["Report", nil, nil])
+                == ["Report", "Create", "Edit"])
+        // Never two buttons with the same name.
+        #expect(FormBuilder.switchNames(["List models", "Models"], given: ["Models", nil]) == ["List models", "Models"])
+    }
+
     @Test func firstSentences() {
         let a = FormBuilder.firstSentence("Make a new image,\non this Mac. Saves it.\nModels:\n- z")
         #expect(a.first == "Make a new image, on this Mac." && a.rest == "Saves it.\nModels:\n- z")

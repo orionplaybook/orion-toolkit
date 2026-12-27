@@ -15,6 +15,7 @@
   {
    "id": "run-next",
    "title": "Run next",
+   "short": "Next",
    "args": [
     "run",
     "--next"

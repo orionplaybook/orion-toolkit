@@ -122,6 +122,18 @@ final class AppModel {
     var folders: [String: ToolFolders] = [:]
     var folderProblems: [String: String] = [:]
     var foldersBusy: Set<String> = []
+    /// The Accounts and Clients tabs (specs 0057 and 0058).
+    var accounts: [String: AccountsState] = [:]
+    var clients: [String: ClientsState] = [:]
+    var activity: [String: ActivityState] = [:]
+    @ObservationIgnored var listsInUse: Set<String> = []
+    /// Notifications of what clients schedule and publish (spec 0066). `newsAllowed`: what macOS says; nil: not asked yet.
+    var tellsNews: Bool { didSet { if tellsNews != oldValue { tellsNewsChanged() } } }
+    var newsAllowed: Bool?
+    @ObservationIgnored var notifier: Notifying? = Notifier.forThisCopy()
+    @ObservationIgnored var newsTimer: Task<Void, Never>?
+    @ObservationIgnored var newsRead: Set<String> = []
+    @ObservationIgnored var readingNews = false
     /// The server being updated from the menu (spec 0045).
     var upgrading: String?
     /// New versions on GitHub (spec 0047).
@@ -203,6 +215,7 @@ final class AppModel {
         systemRate = d.rate("systemRate", default: 5)
         statusRate = d.rate("statusRate", default: 60)
         lookEvery = LookEvery(rawValue: d.string(forKey: "lookEvery") ?? "") ?? .week
+        tellsNews = d.object(forKey: "tellsNews") == nil || d.bool(forKey: "tellsNews")
         toolsFolder = d.string(forKey: Self.toolsFolderKey).map { URL(fileURLWithPath: $0) }
         if let data = d.data(forKey: Self.selfTestsKey),
            let saved = try? JSONDecoder().decode([String: SelfTestResult].self, from: data) { selfTests = saved }
@@ -211,6 +224,7 @@ final class AppModel {
         for (key, value) in d.dictionaryRepresentation() where key.hasPrefix(Self.folderKeyPrefix) {
             if let path = value as? String { savedFolders[String(key.dropFirst(Self.folderKeyPrefix.count))] = path }
         }
+        notifier?.opened = { [weak self] in self?.openActivity($0) }
     }
 
     func setCollapsed(_ key: String, _ closed: Bool) {
@@ -243,6 +257,7 @@ final class AppModel {
         restartModelsTimer()
         lookAsked = Date()  // the first look comes after the first refresh, once the tools are found
         restartLookTimer()
+        restartNewsTimer()
     }
 
     /// Which of start, stop and restart can be clicked on a tool's page.
@@ -402,6 +417,7 @@ final class AppModel {
         access[id]?.busy = false
         access[id]?.message = outcome
         await loadAccess(id)
+        if clients[id] != nil { await loadClients(id) }
     }
 
     /// Removes the app's access on every tool that has it (Settings, "Remove all").
@@ -489,7 +505,8 @@ final class AppModel {
     @discardableResult
     func runLong(_ command: LongCommand, kind: LongRun.Kind, id: String, limit: Double? = nil,
                          judge: @escaping @MainActor (LongResult) -> String?) -> Task<Void, Never> {
-        longRuns[id] = LongRun(kind: kind, lines: [], running: true, failure: nil)
+        let run = LongRun(kind: kind, lines: [], running: true, failure: nil)
+        longRuns[id] = run
         longCommands[id] = command
         let events = command.start(limit: limit)
         return Task {
@@ -509,10 +526,15 @@ final class AppModel {
                 }
             }
             await refresh()
-            if longRuns[id]?.failure == nil, longRuns[id]?.stopped == false, !kind.keepsResult {
-                longRuns[id] = nil  // done: the page moves on to its next step
-            }
+            clearLong(id, run: run.id)
         }
+    }
+
+    /// Takes a command that worked off the page, which moves on to its next step. Not one that was started
+    /// while the statuses were read again.
+    func clearLong(_ id: String, run: UUID) {
+        guard let last = longRuns[id], last.id == run, last.failure == nil, !last.stopped, !last.kind.keepsResult else { return }
+        longRuns[id] = nil
     }
 
     private func recordSelfTest(_ id: String, passed: Bool) {
@@ -767,6 +789,7 @@ struct LongRun: Equatable {
     }
     static let keep = 500
 
+    let id = UUID()
     let kind: Kind
     var lines: [String]
     var running: Bool

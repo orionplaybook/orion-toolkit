@@ -41,7 +41,10 @@ public struct FormField: Sendable, Equatable, Identifiable {
     public var id: String { name }
     public var isModel: Bool { if case .model = kind { return true }; return false }
     public var isOfModel: Bool { if case .ofModel = kind { return true }; return false }
-    /// Needs the whole width of a form; the others go side by side.
+    /// Whether its help fits on one line of a column. A longer one gets the whole width: in a column it would wrap
+    /// early, with the space beside it empty.
+    public var hasShortHelp: Bool { help.count <= 40 }
+    /// Needs the whole width of a form; the others go side by side, when their help is short.
     public var isWide: Bool {
         switch kind {
         case .text(let multiline, let path): return multiline || path
@@ -209,6 +212,12 @@ public enum FormBuilder {
         let shared = Dictionary(grouping: words.filter { $0.count == 2 }, by: { $0[1] })
             .filter { _, w in w.count > 1 && !["model", "models"].contains { $0 == w[0][1] } }
         let short = zip(names, words).map { name, w in w.count == 2 && shared[w[1]] != nil ? w[0] : name }
+        return Set(short).count == names.count ? short : names
+    }
+
+    /// The names in a switch: the ones a tool gives itself, else as above. Never two that are the same (spec 0061).
+    public static func switchNames(_ names: [String], given: [String?]) -> [String] {
+        let short = zip(shortNames(names), given).map { $1 ?? $0 }
         return Set(short).count == names.count ? short : names
     }
 

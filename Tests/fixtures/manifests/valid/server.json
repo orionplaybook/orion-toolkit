@@ -32,6 +32,9 @@
   "last": [
    "make"
   ],
+  "short": {
+   "make": "Make"
+  },
   "choices": {
    "make.size": ["small", "16:9"]
   },

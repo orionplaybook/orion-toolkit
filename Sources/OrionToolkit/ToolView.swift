@@ -365,6 +365,41 @@ struct FolderLine: View {
     }
 }
 
+/// Copies the text of the box it is on, and says so with a check mark for a moment (spec 0060).
+struct CopyIcon: View {
+    let text: String
+    var pasteboard = NSPasteboard.general
+    @State private var copies = 0
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            Self.copy(text, to: pasteboard)
+            copied = true
+            copies += 1
+        } label: {
+            // As wide as the wider of the two, so nothing beside it moves.
+            ZStack {
+                Image(systemName: "doc.on.doc").opacity(copied ? 0 : 1)
+                Image(systemName: "checkmark").foregroundStyle(.green).opacity(copied ? 1 : 0)
+            }
+        }
+        .buttonStyle(.borderless)
+        .help(copied ? "Copied" : "Copy this text")
+        .accessibilityLabel(copied ? "Copied" : "Copy the output")
+        .task(id: copies) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { copied = false }
+        }
+    }
+
+    static func copy(_ text: String, to pasteboard: NSPasteboard) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+}
+
 struct CopyableCommand: View {
     let text: String
     @State private var copied = false
@@ -447,6 +482,7 @@ struct ServiceProblem: View {
                     .symbolRenderingMode(.multicolor)
                     .font(.headline)
                 Spacer()
+                if !problem.lastLines.isEmpty { CopyIcon(text: problem.lastLines.joined(separator: "\n")) }
                 Button(action: close) { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
                     .help("Close this message")
@@ -680,6 +716,10 @@ struct LongRunBox: View {
     /// Takes the box off the page; offered only once the command has ended.
     var close: (() -> Void)?
 
+    @ViewBuilder private var copy: some View {
+        if !run.lines.isEmpty { CopyIcon(text: run.lines.joined(separator: "\n")) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -689,6 +729,7 @@ struct LongRunBox: View {
                     Text(!run.stopping ? title + "…" : run.kind == .update ? "Going back to the previous versions…" : "Stopping…")
                     Spacer()
                     Text(run.started, style: .timer).monospacedDigit().foregroundStyle(.secondary).help("Time so far")
+                    copy
                     Button("Stop", action: stop).disabled(run.stopping)
                 } else if run.stopped {
                     Label("Stopped.", systemImage: "stop.circle").foregroundStyle(.secondary)
@@ -697,8 +738,8 @@ struct LongRunBox: View {
                 } else {
                     Label("Done.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 }
+                if !run.running { Spacer(); copy }
                 if !run.running, let close {
-                    Spacer()
                     Button(action: close) { Image(systemName: "xmark") }
                         .buttonStyle(.borderless)
                         .help("Close")
@@ -811,15 +852,15 @@ struct AccessLine: View {
         } else {
             switch info?.state {
             case .granted(let since)?:
-                Label("The app has access" + (since.map { " since \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""),
+                Label("This app has access" + (since.map { " since \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""),
                       systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             case .none?:
-                Label("The app has no access yet", systemImage: "key").foregroundStyle(.secondary)
+                Label(NoAccess.details, systemImage: "key").foregroundStyle(.secondary)
             case .lostHere?:
-                Label("The app's access was lost: its token is not in this Mac's Keychain", systemImage: "exclamationmark.circle")
+                Label("This app's access was lost: its token is not in this Mac's Keychain", systemImage: "exclamationmark.circle")
                     .foregroundStyle(.orange)
             case .revokedThere?:
-                Label("The app's access was lost: \(tool) no longer lists it", systemImage: "exclamationmark.circle")
+                Label("This app's access was lost: \(tool) no longer lists it", systemImage: "exclamationmark.circle")
                     .foregroundStyle(.orange)
             case nil:
                 ProgressView().controlSize(.small)

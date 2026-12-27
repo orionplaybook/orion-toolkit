@@ -131,6 +131,16 @@ extension AppModel {
     }
 }
 
+/// What a screen says while the app was never given access: the same words for every tool, on every screen (spec 0060).
+/// Losing access, or being refused, is a problem and has words of its own.
+enum NoAccess {
+    static let headline = "Running. Give this app access to try its tools here."
+    static let details = "This app has no access yet. It's needed only to try the tools here."
+    static func tab(_ tool: String) -> String {
+        "\(tool) is running. This app needs access only to try its tools here; other apps are not affected."
+    }
+}
+
 enum MCPProblem: Error, Equatable {
     case noMCP, stopped, noToken, keychain, noAddress
     case config(String)
@@ -139,7 +149,7 @@ enum MCPProblem: Error, Equatable {
         switch self {
         case .noMCP: return "\(tool) has no MCP tools."
         case .stopped: return "Start \(tool) to use its tools."
-        case .noToken: return "The app has no access to \(tool) yet."
+        case .noToken: return "This app has no access to \(tool) yet."
         case .keychain: return "The Keychain did not give the app its token for \(tool)."
         case .noAddress: return "\(tool) did not say where its MCP tools are."
         case .config(let why): return "\(tool)'s settings could not be read: \(why)"

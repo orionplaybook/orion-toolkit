@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ctl activity --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "since",
+    "entries"
+  ],
+  "properties": {
+    "since": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "client",
+          "action",
+          "account",
+          "kind",
+          "result",
+          "reason"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "client": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "change",
+              "read"
+            ]
+          },
+          "result": {
+            "enum": [
+              "ok",
+              "refused",
+              "failed",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "times": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "due": {
+            "type": "string",
+            "minLength": 1
+          },
+          "publishes": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "details": {
+      "type": "object"
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "url"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://"
+        }
+      }
+    }
+  }
+}

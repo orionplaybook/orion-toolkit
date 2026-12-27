@@ -72,7 +72,7 @@ Checked by [`orion-tool.schema.json`](orion-tool.schema.json). Example:
 | `ctl` | yes | The `ctl` executable, relative to the tool's root. It stays inside the tool's folder (also after following links) and is not the install script. |
 | `install` | no | `script`: what to run first (relative path, inside the tool's folder); `installed_when`: a relative path that exists once installed. The app decides "installed" from this path alone, because `ctl` may not run before the install. While an install the app started is running, or after one that failed or was stopped, the app shows the tool as not installed even if the path exists. Leave the object out for a tool that needs no install. |
 | `features` | yes | What the `ctl` supports, from the list below. The app only offers what is listed. |
-| `mcp` | servers with MCP | Says the server has MCP, and its usual `path` (`/mcp`). The address the app connects to is `mcp_url` from `ctl config --json`. `help` (optional): what the app writes beside a field of an MCP tool's form, in place of the schema's description, which is meant for agents: `"create_image.seed": "The same seed and prompt give the same image."`, or `"*.seed"` for every tool. At most 160 characters; `""` when the label already says it. `hide` (optional): fields the app leaves out, written the same way (`"decide_choice.id"`), for what only a program needs; only optional fields, which then keep their default. `advanced` (optional): the names of the MCP tools shown in Advanced mode only. `last` (optional): the names of those shown after everything else, the actions included. `forms` (optional): fields the app shows as something better than their schema says, written the same way (`"decide_choice.criteria": "options"`): `options` (rows of a name and its meaning; an object of strings), `levels` (rows in order, lowest first; a list of strings), or `questions` (typed questions; an object of `{type, instructions, criteria}`). `choices` (optional): values the app offers as a menu for a text field, written the same way (`"create_image.size": ["square", "16:9"]`); any other value can still be typed. |
+| `mcp` | servers with MCP | Says the server has MCP, and its usual `path` (`/mcp`). The address the app connects to is `mcp_url` from `ctl config --json`. `help` (optional): what the app writes beside a field of an MCP tool's form, in place of the schema's description, which is meant for agents: `"create_image.seed": "The same seed and prompt give the same image."`, or `"*.seed"` for every tool. At most 160 characters; `""` when the label already says it. `hide` (optional): fields the app leaves out, written the same way (`"decide_choice.id"`), for what only a program needs; only optional fields, which then keep their default. `advanced` (optional): the names of the MCP tools shown in Advanced mode only. `last` (optional): the names of those shown after everything else, the actions included. `forms` (optional): fields the app shows as something better than their schema says, written the same way (`"decide_choice.criteria": "options"`): `options` (rows of a name and its meaning; an object of strings), `levels` (rows in order, lowest first; a list of strings), or `questions` (typed questions; an object of `{type, instructions, criteria}`). `choices` (optional): values the app offers as a menu for a text field, written the same way (`"create_image.size": ["square", "16:9"]`); any other value can still be typed. `short` (optional): what the switch at the top of the page calls an MCP tool, in one or two words of at most 20 characters (`"list_recordings": "Recordings"`); everywhere else it keeps its title. |
 | `requires` | no | `macos` (lowest version, `"26.0"`), `arch` (`arm64` or `any`), `commands` (programs that must be on the `PATH`). The app checks them before installing. |
 | `memory_gb` | no | `typical` and `max` memory in use, for the app's memory view. |
 | `actions` | no | Commands the app offers next to the MCP tools, see [Actions](#actions-commands-the-app-can-run). |
@@ -105,6 +105,9 @@ it does not know, so a new optional feature does not need a new contract version
 | `gallery` | `saves_to` in `config --json`: the images it saves, for the app's gallery |
 | `folders` | `folders list --json`, `folders add PATH --json`, `folders remove PATH --json`, each with `[--client NAME]` |
 | `setup` | `setup`, and `setup_needed` in `status --json` |
+| `accounts` | `accounts list|add|rename|move|remove`, `logins rename|remove` and `refresh`, each with `--json`; in Terminal, `logins add --names-later` and `logins key NAME`; with `notices`, also `logins notice NAME ID --json` |
+| `clients` | `clients list --json`, `clients set NAME [--level LEVEL] [--accounts LIST] --json`, and the same two options for `tokens add` (needs `tokens`); with `publishing`, also `clients pause|resume --json` |
+| `activity` | `activity --json [--limit N] [--client NAME] [--account NAME] [--reads]`; with `publishes`, also `--published` |
 
 Every tool also supports `version --json` and `--help`, which are not listed as features.
 `--help` prints usage, names every command the listed features promise, exits `0` and changes
@@ -114,8 +117,9 @@ nothing.
 
 - **Runs without a terminal.** The app runs it with no TTY, `NO_COLOR=1`, the user's login
   `PATH`, and the tool's root as the working folder. It never waits for input: a command that
-  would ask a question fails with a message saying which option answers it. Only `setup` and the
-  `command` of a key (`keys`) ask questions: the app opens those in a Terminal window.
+  would ask a question fails with a message saying which option answers it. Only `setup`, the
+  `command` of a key (`keys`), and `logins add` and `logins key` (`accounts`) ask questions: the app opens those in a
+  Terminal window.
 - **Secrets on standard input, never as arguments.** Arguments are visible to every process on
   the Mac. A command that takes a secret (a backend key, say) reads it from standard input.
 - **Exit codes:** `0` done, `1` failed, `2` wrong usage. Before the install, `ctl` may fail
@@ -133,8 +137,8 @@ nothing.
   (`actions`) gets 60 seconds.
 - **One change at a time.** A second `update`, `models add` or `models remove` while one runs is
   refused with one sentence.
-- **Quick answers.** `version`, `status`, `config`, `tokens list` and `models list` answer within
-  10 seconds, also when the service is not running.
+- **Quick answers.** `version`, `status`, `config`, `tokens list`, `models list`, `accounts list`, `clients list` and `activity` answer
+  within 10 seconds, also when the service is not running.
 
 ## JSON output
 
@@ -420,6 +424,113 @@ app only shows. `folders add PATH` and `folders remove PATH` answer the same obj
 tool must restart to use it. They write to the tool's own local settings and never delete a file. A folder as wide as
 the home folder is refused.
 
+### `accounts list --json`
+
+For a tool in front of several accounts of an online service. A *login* is one account there, with its key; an *account* is
+one profile in it, under the name that clients use:
+
+```json
+{
+  "login_title": "Example account",
+  "logins": [
+    { "name": "main", "state": "ok", "plan": "Basic", "used": 4, "limit": 10,
+      "checked": "2026-12-25T15:00:00-05:00", "problem": null, "fix": null,
+      "usage": { "windows": [ { "label": "1 hour", "left": 147, "resets": "2026-12-25T15:08:00-05:00" } ],
+                 "low": false, "seen": "2026-12-25T15:00:00-05:00" } }
+  ],
+  "accounts": [
+    { "id": "a1", "name": "alpha-alice", "login": "main", "platform": "Alpha", "profile": "alice",
+      "state": "ok", "problem": null, "fix": null },
+    { "id": "a2", "name": null, "proposed": "beta-alice", "login": "main", "platform": "Beta", "profile": "alice",
+      "state": "new", "problem": null, "fix": null }
+  ]
+}
+```
+
+It never asks the service, so it answers at once. `login_title` words the button: "Add Example account…". `state` is `ok` or
+`attention` for a login, and `ok`, `new`, `hidden`, `attention` or `gone` for an account. Clients see neither a new account,
+which has a `proposed` name, nor a hidden one. `problem`: one sentence. `fix` says what settles it: `key` (the app opens
+`logins key NAME` in Terminal), `open` (the app opens `url`, `https` only), or `null`. `usage` (optional): how many requests the
+service still allows this login, for each of its time windows, as it last said; `low` when few are left.
+
+`note` (optional) is what the owner tells the clients about an account: text, or `null` for none. The app offers **Note…** when
+the field is there, and runs `accounts note NAME --text=TEXT`, where an empty text removes it. The tool passes the note on to
+the clients that may use the account, and refuses one that is too long. A note never changes what a client may do.
+
+`notices` (optional, beside `logins`): how far ahead clients must schedule, as choices from short to long, each `{"id": "3h", "title":
+"3 hours", "minutes": 180}`. Each login then has `notice`, the ID of the one it has, or `null` when it cannot be read. The app runs `logins
+notice NAME ID`; for a shorter one it first runs it with `--dry-run`, shows the message and asks, as for `remove` below.
+
+- `accounts add ID --as NAME` shows an account that has no name yet, or a hidden one, to clients; `accounts rename OLD NEW` keeps what clients may do.
+- `accounts move NAME --login LOGIN`, with the ID of an account there, gives the name to a new or hidden account without a name, of the same
+  platform, in another login. It is for Terminal: the app does not offer it, because clients would go on using the name for
+  whatever is behind it now. A different profile is refused with the code `other_profile`, unless `--other-profile` is given.
+- `accounts remove NAME` hides an account, or forgets one that is `gone`.
+- `logins rename OLD NEW`; `logins remove NAME` deletes the login's key and accounts from this Mac.
+- `refresh [--login NAME]` asks the service again, within 2 minutes: `{"new": [], "changed": [], "gone": [], "failed": []}`,
+  with names in the first three and `{"login", "message"}` in the last. It fails when no login could be asked.
+
+The others answer `{"name": NAME}`. `move` and both `remove` take `--dry-run`, which changes nothing and answers
+`{"dry_run": true, "message": TEXT}`: the app shows that text and asks, then runs the command with `--yes`. Nothing here is
+changed in the service itself. In Terminal, `logins add --names-later` asks for a name and the key and leaves the accounts as
+new. A key is stored only once it works, and is never shown.
+No name and no ID starts with `-`: the app passes them on as they are.
+
+### `clients list --json`
+
+For a tool that lets each client do more or less, and with some accounts only:
+
+```json
+{
+  "levels": [
+    { "id": "read", "title": "Can only read", "description": "Reads what is there.", "publishes": false },
+    { "id": "full", "title": "Can publish", "description": "Also publishes.", "publishes": true }
+  ],
+  "accounts": [ { "name": "alpha-alice", "state": "ok" } ],
+  "clients": [
+    { "name": "my-agent", "level": "read", "all_accounts": false, "accounts": ["alpha-alice"],
+      "created": "2026-12-25T15:00:00-05:00", "last_used": null }
+  ]
+}
+```
+
+A client is a token of `tokens list`. `levels` go from the one that allows least to the one that allows most. `publishes`: the app asks,
+with the level's `description`, before it raises a client to that level from a lower one. `level` is `null` for
+a client that may do nothing. `all_accounts` includes those added later. `clients set` answers the same object and applies from
+the client's next request; `--accounts` is `all`, names with commas, or empty for none. `tokens add` without these options
+gives the lowest level.
+
+`account_levels` (optional): the level of each account that has another one than `level`, by name, `null` for no access. `level`
+is then the lowest one, which an account added later gets. With this field the app also runs `clients set NAME --account ACCOUNT
+--level LEVEL`, for one account; `--level` without `--account` sets all of them.
+
+`publishing` (optional): `{"allowed": true, "scheduled": 2}`, the owner's switch over all clients, and how many items that they
+scheduled are still to go out (`null`: not known). `clients pause` sets `allowed` to `false`: from the next request on, and for requests
+that wait, no client can do more than the highest level that does not publish. `clients resume` gives each what it had. Both answer the
+same object as `clients list`. A switch that cannot be read counts as off.
+
+### `activity --json`
+
+What the clients did, newest first, for a tool that keeps a record of it:
+
+```json
+{
+  "since": "2026-12-26T09:00:00-05:00",
+  "entries": [
+    { "at": "2026-12-26T21:03:00-05:00", "client": "my-agent", "action": "New entry", "account": "alpha-alice",
+      "kind": "change", "result": "ok", "reason": null }
+  ]
+}
+```
+
+`since`: how far back the record goes, or `null`. `action` and `reason` are words for a person, a few each. `kind` is `change` or
+`read`; `result` is `ok`, `refused`, `failed`, or `unknown` when nobody can tell whether it was done. A read that worked is listed
+only with `--reads`. `times` (optional): how often the same refusal or failure came, when it is listed once. The command asks no service and never shows what was written.
+
+`publishes` (optional): `true` when something became public through it, will, or may have. The app shows a Mac notification for each new
+entry that has it, with the client, the action, the account and `due`; it reads them with `activity --published`, which lists only those. `due` (optional): when a scheduled item goes out. `page`
+(optional, beside `entries`): `{"title": "Open Example", "url": "https://..."}`, the service's page where such an item can be stopped.
+
 ### `autoupdate status --json`
 
 ```json
@@ -488,7 +599,8 @@ builds one form per tool from its `inputSchema`. So:
 
 A tool can list actions in its manifest; the app shows each one next to the MCP tools, with a form.
 Default mode asks only for what is required and runs with the tool's defaults; Advanced mode shows
-every option. `advanced: true` keeps an action out of Default mode. `title` is its button, so keep it to two or three words;
+every option. `advanced: true` keeps an action out of Default mode. `title` is its name, so keep it to two or three words;
+`short` (optional) is what the switch calls it, in one or two words of at most 20 characters;
 `description` (optional, one sentence) is the heading of its form. A `cli` tool lists its main commands. A `server` lists only
 what its `ctl` does that its MCP tools do not (speaking text aloud, unloading a model): MCP tools
 are already shown, and an admin command listed here stays out of reach of the agents that use

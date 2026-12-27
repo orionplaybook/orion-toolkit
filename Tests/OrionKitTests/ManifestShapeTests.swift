@@ -49,6 +49,17 @@ import Testing
         }
     }
 
+    /// The app reads the real tools beside it. The public copy of the app has none.
+    @Test func theToolsBesideTheAppAreRead() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        for folder in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
+            if case .failure(let problem)? = ManifestReader.read(folder: folder) {
+                Issue.record("\(folder.lastPathComponent): \(problem)")
+            }
+        }
+    }
+
     @Test func everyProblemIsReported() throws {
         let problems = ManifestShape.problems(["contract": 1, "id": "Bad", "colour": "x"])
         #expect(problems.contains("name: missing (required)"))

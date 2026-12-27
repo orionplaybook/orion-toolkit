@@ -31,6 +31,7 @@ extension AppModel {
     /// The app is in front again: what was answered in Terminal may have changed the tool.
     func cameBack() {
         Task { await compareAgain() }  // a pull by hand
+        readAccountsAgain()
         guard !inTerminal.isEmpty else { return }
         let ids = inTerminal
         Task {

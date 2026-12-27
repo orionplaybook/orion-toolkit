@@ -38,6 +38,9 @@ HELP_WORDS = {
     "logs": ["logs"],
     "setup": ["setup"],
     "folders": ["folders"],
+    "accounts": ["accounts", "logins", "refresh"],
+    "clients": ["clients"],
+    "activity": ["activity"],
 }
 
 
@@ -363,6 +366,12 @@ def check_commands(folder: Path, manifest: dict, report: Report, timeout: float)
         checks.append(("models list", ["models", "list"], "ctl-models-list.schema.json"))
     if "folders" in features:
         checks.append(("folders list", ["folders", "list"], "ctl-folders-list.schema.json"))
+    if "accounts" in features:
+        checks.append(("accounts list", ["accounts", "list"], "ctl-accounts-list.schema.json"))
+    if "clients" in features:
+        checks.append(("clients list", ["clients", "list"], "ctl-clients-list.schema.json"))
+    if "activity" in features:
+        checks.append(("activity", ["activity"], "ctl-activity.schema.json"))
     if "autoupdate" in features:
         checks.append(("autoupdate status", ["autoupdate", "status"], "ctl-autoupdate-status.schema.json"))
 
@@ -408,6 +417,10 @@ def check_commands(folder: Path, manifest: dict, report: Report, timeout: float)
         not_run.insert(0, "tokens add/revoke")
     if "folders" in features:
         not_run.append("folders add/remove")
+    if "accounts" in features:
+        not_run.append("accounts add/rename/move/remove, logins, refresh")
+    if "clients" in features:
+        not_run.append("clients set")
     if not_run:
         report.line("INFO", "commands", "named in --help but not run here, they change things "
                     "or take long: " + ", ".join(not_run))

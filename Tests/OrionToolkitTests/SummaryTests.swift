@@ -22,7 +22,7 @@ import Testing
         let on = try entry(running: true)
         for state in [AccessState.none, .lostHere, .revokedThere] {
             let s = ToolSummary(entry: on, installing: false, access: state)
-            #expect(s.level == .attention && s.headline.hasPrefix("Running, but the app"))
+            #expect(s.level == .attention && s.headline == (state == .none ? NoAccess.headline : "Running, but this app's access was lost"))
             #expect(StateLevel.worst([.good, s.level]) == .attention)
         }
         #expect(ToolSummary(entry: on, installing: false, access: .granted(since: nil)).level == .good)
@@ -37,5 +37,28 @@ import Testing
         #expect(model.summary(on).level == .good)
         model.access["dot-test"] = AccessInfo(consumers: [], hasToken: false)
         #expect(model.summary(on).level == .attention)
+    }
+
+    /// A command started while the statuses are read again, after another one, keeps its box.
+    @Test func aCommandThatEndedClearsOnlyItsOwnBox() {
+        let model = AppModel()
+        let first = LongRun(kind: .install, lines: [], running: false, failure: nil)
+        let second = LongRun(kind: .install, lines: [], running: true, failure: nil)
+        model.longRuns["dot-test"] = second
+        model.clearLong("dot-test", run: first.id)
+        #expect(model.longRuns["dot-test"] == second)
+        model.longRuns["dot-test"] = first
+        model.clearLong("dot-test", run: first.id)
+        #expect(model.longRuns["dot-test"] == nil)
+        let failed = LongRun(kind: .install, lines: [], running: false, failure: "It failed.")
+        model.longRuns["dot-test"] = failed
+        model.clearLong("dot-test", run: failed.id)
+        #expect(model.longRuns["dot-test"] == failed)
+    }
+
+    /// The words about access never given are the same for every tool, and not those of a problem (spec 0060).
+    @Test func theWordsAboutAccessAreTheSameForEveryTool() {
+        #expect(NoAccess.tab("One").replacingOccurrences(of: "One", with: "Two") == NoAccess.tab("Two"))
+        #expect(NoAccess.tab("One") != MCPProblem.noToken.sentence("One"))
     }
 }

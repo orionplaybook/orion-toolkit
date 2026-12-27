@@ -28,6 +28,8 @@ public struct ToolManifest: Codable, Sendable, Equatable {
         public let forms: [String: String]?
         /// Values to pick from for a text field, by "tool.field" or "*.field"; others can be typed (spec 0038).
         public let choices: [String: [String]]?
+        /// What the switch calls an MCP tool, by its name (spec 0061).
+        public let short: [String: String]?
     }
 
     public struct Requires: Codable, Sendable, Equatable {
@@ -66,6 +68,8 @@ public struct ToolManifest: Codable, Sendable, Equatable {
         }
         public let id: String
         public let title: String
+        /// What the switch calls it, when that is shorter (spec 0061).
+        public let short: String?
         /// One sentence, the heading of the action's form.
         public let description: String?
         public let args: [String]
@@ -75,9 +79,9 @@ public struct ToolManifest: Codable, Sendable, Equatable {
         public let advanced: Bool?
 
         public init(id: String, title: String, description: String? = nil, args: [String], long: Bool? = nil,
-                    params: [Param]? = nil, advanced: Bool? = nil) {
+                    params: [Param]? = nil, advanced: Bool? = nil, short: String? = nil) {
             self.id = id; self.title = title; self.description = description; self.args = args; self.long = long; self.params = params
-            self.advanced = advanced
+            self.advanced = advanced; self.short = short
         }
     }
 

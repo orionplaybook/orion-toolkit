@@ -6,7 +6,7 @@
 # Runs the Python tests (contract checker), the Swift build and tests, and builds the app.
 # With --tools, also scans each folder that has a public copy for private details, and checks every tool
 # found next to this folder (each with an orion-tool.json)
-# against the contract, with read-only commands only, and that the app's list has it. Run it outside Claude Code's sandbox: the sandbox blocks the
+# against the contract, with read-only commands only, and that the app's list has it if it has a public copy. Run it outside Claude Code's sandbox: the sandbox blocks the
 # Swift compiler's caches.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -62,8 +62,7 @@ if [ "$TOOLS" -eq 1 ]; then
     t="$(basename "$(dirname "$m")")"
     step "Contract: $t"
     scripts/check-tool.sh "../$t" || FAILED=1
-    grep -q "folder: \"$t\"" Sources/OrionKit/Catalog.swift \
-      || { echo "$t is not in the app's list of tools, Sources/OrionKit/Catalog.swift." >&2; FAILED=1; }
+    [ ! -f scripts/check-listed.sh ] || scripts/check-listed.sh "../$t" || FAILED=1
   done
   [ "${FAILED:-0}" -eq 0 ] || { echo "Private details, the contract or the app's list: see above." >&2; exit 1; }
 fi

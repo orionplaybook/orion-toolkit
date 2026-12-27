@@ -10,6 +10,9 @@ struct AdvancedSection: View {
     @Environment(AppModel.self) private var model
     let entry: ToolEntry
     let manifest: ToolManifest
+    /// Kept here, not on their tabs: a server that starts changes the tabs, and must not take away a new token.
+    @State private var naming: Naming?
+    @State private var addingClient = false
 
     /// What can be picked: an MCP tool or a manifest action.
     enum Item: Equatable {
@@ -19,6 +22,10 @@ struct AdvancedSection: View {
         case models
         /// The images the tool has saved (spec 0017).
         case gallery
+        /// The profiles of an online service, and who may use them (specs 0057 and 0058).
+        case accounts, clients
+        /// What the clients did (spec 0064).
+        case activity
 
         var key: String {
             switch self {
@@ -26,6 +33,9 @@ struct AdvancedSection: View {
             case .command(let a): return "command:\(a.id)"
             case .models: return "models"
             case .gallery: return "gallery"
+            case .accounts: return "accounts"
+            case .clients: return "clients"
+            case .activity: return "activity"
             }
         }
     }
@@ -37,7 +47,11 @@ struct AdvancedSection: View {
     /// MCP tools a person picks; the helpers the app uses on its own are left out.
     private func visibleTools(_ tools: [MCPTool]) -> [MCPTool] {
         let ownTab = ModelsPanel.applies(to: manifest)
-        return tools.filter { !MCPJobs.isHelper($0, in: tools) && !(ownTab && ModelsPanel.listTools.contains($0.name)) }
+        let accounts = AccountsPanel.hasAccounts(manifest)
+        return tools.filter {
+            !MCPJobs.isHelper($0, in: tools) && !(ownTab && ModelsPanel.listTools.contains($0.name))
+                && !(accounts && AccountsPanel.listTools.contains($0.name))
+        }
     }
 
     private func items(_ tools: [MCPTool]) -> [Item] {
@@ -45,13 +59,16 @@ struct AdvancedSection: View {
         let all = tools.filter { !last.contains($0.name) }.map(Item.tool) + commands.map(Item.command)
             + tools.filter { last.contains($0.name) }.map(Item.tool)
             + (manifest.has("gallery") ? [.gallery] : [])
+            + (AccountsPanel.hasAccounts(manifest) ? [.accounts] : [])
+            + (AccountsPanel.hasClients(manifest) ? [.clients] : [])
+            + (AccountsPanel.hasActivity(manifest) ? [.activity] : [])
             + (ModelsPanel.applies(to: manifest) ? [.models] : [])
         guard !model.advancedMode else { return all }
         return all.filter {
             switch $0 {
             case .tool(let t): return manifest.mcp?.advanced?.contains(t.name) != true
             case .command(let a): return a.advanced != true
-            case .models, .gallery: return true
+            case .models, .gallery, .accounts, .clients, .activity: return true
             }
         }
     }
@@ -67,12 +84,23 @@ struct AdvancedSection: View {
                     .frame(maxWidth: .infinity)
             } else {
                 if all.count > 1 {
-                    ItemSwitch(items: all, chosen: chosen) { model.mcpSelected[entry.id] = $0.key }
+                    ItemSwitch(items: all, chosen: chosen, short: manifest.mcp?.short ?? [:]) { model.mcpSelected[entry.id] = $0.key }
                         .frame(maxWidth: .infinity)
                 }
                 if hasMCP && !running {
                     Label("Start \(entry.tool.name) to see everything it can do.", systemImage: "pause.circle")
                         .foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                } else if hasMCP, onlyNoAccess(state) {
+                    // What is shown without access works without it: nothing is wrong.
+                    Card {
+                        HStack {
+                            Text(NoAccess.tab(entry.tool.name)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button("Give the app access") { Task { await model.changeAccess(.give, entry.id) } }
+                                .disabled(model.access[entry.id]?.busy == true)
+                        }
+                    }
+                    .task { await model.loadAccess(entry.id) }
                 } else if hasMCP, let problem = state?.problem {
                     Card { problemView(problem, state: state) }
                 }
@@ -80,6 +108,12 @@ struct AdvancedSection: View {
                     ModelsView(entry: entry, manifest: manifest)
                 } else if chosen == .gallery {
                     GalleryView(entry: entry)
+                } else if chosen == .accounts {
+                    AccountsView(entry: entry, naming: $naming)
+                } else if chosen == .clients {
+                    ClientsView(entry: entry, adding: $addingClient)
+                } else if chosen == .activity {
+                    ActivityView(entry: entry)
                 } else if let chosen {
                     ItemCard(entry: entry, item: chosen, ctl: manifest.ctl, serverRunning: running || manifest.kind == .cli)
                         .fixedSize(horizontal: false, vertical: true)
@@ -100,9 +134,17 @@ struct AdvancedSection: View {
             }
         }
         .environment(\.toolID, entry.id)
+        .sheet(item: $naming) { NameSheet(entry: entry, naming: $0) }
+        .sheet(isPresented: $addingClient) { if let list = model.clients[entry.id]?.list { AddClientSheet(entry: entry, list: list) } }
         .task(id: "\(entry.id)-\(running)-\(model.access[entry.id]?.state.map { "\($0)" } ?? "")") {
             if running && hasMCP { await model.loadMCPTools(entry.id) }
         }
+    }
+
+    /// The app was never given access, and nothing else is wrong.
+    private func onlyNoAccess(_ state: MCPToolsState?) -> Bool {
+        guard state?.problem == MCPProblem.noToken.sentence(entry.tool.name) else { return false }
+        return [nil, AccessState.none].contains(model.access[entry.id]?.state)
     }
 
     @ViewBuilder private func problemView(_ problem: String, state: MCPToolsState?) -> some View {
@@ -132,13 +174,15 @@ struct AdvancedSection: View {
 struct ItemSwitch: View {
     let items: [AdvancedSection.Item]
     let chosen: AdvancedSection.Item?
+    /// What the tool calls its MCP tools here (spec 0061).
+    let short: [String: String]
     let pick: (AdvancedSection.Item) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var space
     @State private var hovered: String?
 
     var body: some View {
-        let names = FormBuilder.shortNames(items.map(\.title))
+        let names = FormBuilder.switchNames(items.map(\.title), given: items.map { $0.short(short) })
         CenteredLines(spacing: 2) {
             ForEach(Array(zip(items, names)), id: \.0.key) { item, name in segment(item, name) }
         }
@@ -168,6 +212,7 @@ struct ItemSwitch: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(name == item.title ? "" : item.title)
         .onHover { inside in if inside { hovered = item.key } else if hovered == item.key { hovered = nil } }
     }
 }
@@ -215,6 +260,18 @@ extension AdvancedSection.Item {
         case .command(let a): return a.title
         case .models: return "Models"
         case .gallery: return "Gallery"
+        case .accounts: return "Accounts"
+        case .clients: return "Clients"
+        case .activity: return "Activity"
+        }
+    }
+
+    /// The short name the tool gives it, if any.
+    func short(_ names: [String: String]) -> String? {
+        switch self {
+        case .tool(let t): return names[t.name]
+        case .command(let a): return a.short
+        case .models, .gallery, .accounts, .clients, .activity: return nil
         }
     }
 
@@ -226,7 +283,7 @@ extension AdvancedSection.Item {
             return parts.first.isEmpty ? (title, "") : parts
         case .command(let a):
             return (a.description ?? a.title, "Runs “\(ctl) \(a.args.joined(separator: " "))”.")
-        case .models, .gallery: return (title, "")
+        case .models, .gallery, .accounts, .clients, .activity: return (title, "")
         }
     }
 
@@ -234,7 +291,7 @@ extension AdvancedSection.Item {
         switch self {
         case .tool(let t): return FormBuilder.fields(t.inputSchema)
         case .command(let a): return ActionForms.fields(a)
-        case .models, .gallery: return []
+        case .models, .gallery, .accounts, .clients, .activity: return []
         }
     }
 }
@@ -267,7 +324,7 @@ struct ItemCard: View {
             let models = model.models[entry.id]
             return FormBuilder.withChoices(FormBuilder.withModels(item.fields, models, for: a.id, other: true), models, for: a.id,
                                            model.mcpValues[key] ?? [:])
-        case .models, .gallery: return []
+        case .models, .gallery, .accounts, .clients, .activity: return []
         }
     }
 
@@ -315,13 +372,15 @@ struct ItemCard: View {
         return Heading(text: h.first, more: h.rest, icon: icon)
     }
 
-    /// Short options side by side, as many as fit, then the wide ones, then the switches.
+    /// Short options side by side, as many as fit, then the wide ones, then the switches. One with a longer help is not
+    /// put in a column, so that its help uses the whole width.
     private func options(_ fields: [FormField], _ values: [String: FieldValue]) -> some View {
         let columns = [GridItem(.adaptive(minimum: 230), spacing: 20, alignment: .topLeading)]
         let follows = fields.filter(\.isOfModel)  // right under the model they depend on
-        let short = fields.filter { !$0.isWide && $0.kind != .boolean }
-        let wide = fields.filter { $0.isWide && !$0.isOfModel }
-        let switches = fields.filter { $0.kind == .boolean }
+        let short = fields.filter { !$0.isWide && $0.kind != .boolean && $0.hasShortHelp }
+        let wide = fields.filter { !$0.isOfModel && $0.kind != .boolean && ($0.isWide || !$0.hasShortHelp) }
+        let switches = fields.filter { $0.kind == .boolean && $0.hasShortHelp }
+        let explained = fields.filter { $0.kind == .boolean && !$0.hasShortHelp }
         return VStack(alignment: .leading, spacing: 14) {
             ForEach(follows) { row($0, values) }
             if !short.isEmpty {
@@ -330,6 +389,9 @@ struct ItemCard: View {
             ForEach(wide) { row($0, values) }
             if !switches.isEmpty {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 10) { ForEach(switches) { row($0, values) } }
+            }
+            if !explained.isEmpty {
+                VStack(alignment: .leading, spacing: 10) { ForEach(explained) { row($0, values) } }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -354,7 +416,7 @@ struct ItemCard: View {
         var chosen = ""
         if case .text(let s)? = values[f.name] { chosen = s }
         let user: String
-        switch item { case .tool(let t): user = t.name; case .command(let a): user = a.id; case .models, .gallery: return f.help }
+        switch item { case .tool(let t): user = t.name; case .command(let a): user = a.id; case .models, .gallery, .accounts, .clients, .activity: return f.help }
         if let n = model.models[entry.id]?.note(for: user, chosen: chosen) { return n }
         return (names + earlier).contains(chosen) ? "" : f.help
     }
@@ -366,7 +428,7 @@ struct ItemCard: View {
             return model.runningTool(entry.id).map { (FormBuilder.readable($0.tool), $0.tool == t.name) }
         case .command(let a):
             return model.runningCommand(entry.id).map { ($0.title, $0.actionID == a.id) }
-        case .models, .gallery: return nil
+        case .models, .gallery, .accounts, .clients, .activity: return nil
         }
     }
 
@@ -396,7 +458,7 @@ struct ItemCard: View {
             model.runMCP(t, arguments: a, chosenPaths: paths, on: entry.id)
         case .command(let a):
             model.runCommand(a, values: values, on: entry.id)
-        case .models, .gallery: break
+        case .models, .gallery, .accounts, .clients, .activity: break
         }
     }
 }
@@ -496,7 +558,7 @@ struct ResultCard: View {
                     if let saved = c.saved { FileView(url: saved, kind: ResultSorter.kind(of: saved.path), temporary: c.temporary) }
                 }
             }
-        case .models, .gallery: EmptyView()
+        case .models, .gallery, .accounts, .clients, .activity: EmptyView()
         }
     }
 }

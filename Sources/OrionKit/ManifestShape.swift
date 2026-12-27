@@ -48,7 +48,7 @@ enum ManifestShape {
         }
         if let v = o["mcp"] {
             if let mcp = v as? [String: Any] {
-                object(mcp, "mcp", ["path", "help", "hide", "advanced", "last", "forms", "choices"], required: ["path"], &p)
+                object(mcp, "mcp", ["path", "help", "hide", "advanced", "last", "forms", "choices", "short"], required: ["path"], &p)
                 if let h = mcp["help"] {
                     if let help = h as? [String: Any] {
                         for key in help.keys.sorted() { string(help, key, &p, field: "mcp.help.\(key)", max: 160) }
@@ -62,6 +62,11 @@ enum ManifestShape {
                             }
                         }
                     } else { p.append("mcp.forms: should be object") }
+                }
+                if let s = mcp["short"] {
+                    if let short = s as? [String: Any] {
+                        for key in short.keys.sorted() { string(short, key, &p, field: "mcp.short.\(key)", min: 1, max: 20) }
+                    } else { p.append("mcp.short: should be object") }
                 }
                 if let c = mcp["choices"] {
                     if let choices = c as? [String: Any] {
@@ -111,9 +116,10 @@ enum ManifestShape {
 
     private static func action(_ item: Any, _ at: String, _ p: inout [String]) {
         guard let a = item as? [String: Any] else { p.append("\(at): should be object"); return }
-        object(a, at, ["id", "title", "description", "args", "long", "params", "advanced"], required: ["id", "title", "args"], &p)
+        object(a, at, ["id", "title", "short", "description", "args", "long", "params", "advanced"], required: ["id", "title", "args"], &p)
         string(a, "id", &p, field: "\(at).id", pattern: #"^[a-z][a-z0-9-]*\z"#)
         string(a, "title", &p, field: "\(at).title", min: 1, max: 60)
+        string(a, "short", &p, field: "\(at).short", min: 1, max: 20)
         string(a, "description", &p, field: "\(at).description", min: 1, max: 200)
         if let args = a["args"], !((args as? [Any])?.allSatisfy { $0 is String } ?? false) {
             p.append("\(at).args: should be an array of strings")

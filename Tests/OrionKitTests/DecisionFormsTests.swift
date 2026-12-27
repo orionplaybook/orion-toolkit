@@ -98,4 +98,13 @@ struct DecisionFormsTests {
         guard case .answers(let list, let note, let json) = ResultSorter.parts(good).first else { Issue.record("no answers"); return }
         #expect(list.count == 1 && note == "m · 1.2 s" && json.contains("latency_ms"))
     }
+
+    /// A help that would wrap in a column gets the whole width of the form.
+    @Test func aLongHelpIsNotPutInAColumn() throws {
+        let fields = FormBuilder.fields(try JSONValue.parse(#"""
+        {"type": "object", "properties": {"a": {"type": "boolean", "description": "Quicker, less detail."}, "b": {"type": "boolean"},
+          "c": {"type": "boolean", "description": "Set true to also return the figures of each item, which takes longer."}}}
+        """#))
+        #expect(fields.filter(\.hasShortHelp).map(\.name).sorted() == ["a", "b"])
+    }
 }

@@ -242,6 +242,9 @@ class ContractExamples(unittest.TestCase):
             "`models discover --json`": ["ctl-models-discover.schema.json"],
             "`update --check --json`": ["ctl-update-check.schema.json"],
             "`folders list --json`": ["ctl-folders-list.schema.json"],
+            "`accounts list --json`": ["ctl-accounts-list.schema.json"],
+            "`clients list --json`": ["ctl-clients-list.schema.json"],
+            "`activity --json`": ["ctl-activity.schema.json"],
             "`autoupdate status --json`": ["ctl-autoupdate-status.schema.json"],
             "JSON output": ["ctl-error.schema.json"],
         }
@@ -449,6 +452,50 @@ class Checker(TempHome):
             outs = dict(GOOD_OUTPUTS)
             outs["autoupdate status"] = {"enabled": False, **(previous or {})}
             got, out, _ = self.run_checker(self.make_tool(manifest, outputs=outs, help_text=words))
+            self.assertEqual(got, code, out)
+            shutil.rmtree(self.tmp / "tool")
+
+    def test_accounts_and_clients(self):
+        manifest = json.loads(json.dumps(GOOD_MANIFEST))
+        manifest["features"] += ["accounts", "clients"]
+        words = HELP + " accounts logins refresh clients"
+        login = {"name": "main", "state": "ok", "problem": None, "fix": None}
+        new = {"id": "a", "name": None, "proposed": "alpha-a", "login": "main", "platform": "Alpha", "profile": "a", "state": "new",
+               "problem": None, "fix": None}
+        accounts = {"login_title": "Example account", "logins": [login], "accounts": [new]}
+        clients = {"levels": [{"id": "full", "title": "Can publish", "publishes": True}], "accounts": [],
+                   "clients": [{"name": "c", "level": None, "all_accounts": False, "accounts": [], "last_used": None}]}
+        unnamed = {k: v for k, v in new.items() if k != "proposed"}
+        for a, c, text, code in (
+                (accounts, clients, words, 0),
+                (accounts, clients, HELP, 1),
+                (accounts | {"accounts": [new | {"note": "Mine."}, new | {"note": None}]}, clients, words, 0),
+                (accounts, clients | {"clients": [clients["clients"][0] | {"account_levels": {"alpha-a": "full", "alpha-b": None}}]}, words, 0),
+                (accounts, clients | {"clients": [clients["clients"][0] | {"account_levels": ["alpha-a"]}]}, words, 1),
+                (accounts | {"accounts": [unnamed]}, clients, words, 1),
+                (accounts | {"accounts": [new | {"fix": "open", "url": "http://example.invalid"}]}, clients, words, 1),
+                (accounts | {"logins": [login | {"key": "secret"}]}, clients, words, 1),
+                (accounts | {"notices": [{"id": "3h", "title": "3 hours", "minutes": 180}], "logins": [login | {"notice": "3h"}]}, clients, words, 0),
+                (accounts | {"notices": [{"id": "3h", "title": "3 hours"}]}, clients, words, 1),
+                (accounts, clients | {"publishing": {"allowed": False, "scheduled": None}}, words, 0),
+                (accounts, clients | {"publishing": {"allowed": "no", "scheduled": 1}}, words, 1),
+                (accounts, clients | {"levels": []}, words, 1)):
+            outs = GOOD_OUTPUTS | {"accounts list": a, "clients list": c}
+            got, out, _ = self.run_checker(self.make_tool(manifest, outputs=outs, help_text=text))
+            self.assertEqual(got, code, out)
+            shutil.rmtree(self.tmp / "tool")
+
+    def test_activity(self):
+        manifest = json.loads(json.dumps(GOOD_MANIFEST))
+        manifest["features"].append("activity")
+        entry = {"at": "2026-12-26T21:03:00-05:00", "client": "c", "action": "New entry", "account": None, "kind": "change",
+                 "result": "ok", "reason": None}
+        for entries, text, code in (([entry], HELP + " activity", 0), ([], HELP + " activity", 0), ([entry], HELP, 1),
+                                    ([entry | {"due": "2026-12-30T17:00:00+00:00", "publishes": True}], HELP + " activity", 0),
+                                    ([entry | {"text": "what was written"}], HELP + " activity", 1),
+                                    ([entry | {"result": "maybe"}], HELP + " activity", 1)):
+            outs = GOOD_OUTPUTS | {"activity": {"since": None, "entries": entries}}
+            got, out, _ = self.run_checker(self.make_tool(manifest, outputs=outs, help_text=text))
             self.assertEqual(got, code, out)
             shutil.rmtree(self.tmp / "tool")
 

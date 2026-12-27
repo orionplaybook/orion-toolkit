@@ -61,6 +61,16 @@ struct GeneralSettings: View {
                 Text("⌘R reads everything at once, whatever is chosen here. Mac figures are read from the system, without asking the tools.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if model.entries.contains(where: { $0.tool.manifest.map(AccountsPanel.hasActivity) == true }) {
+                Section {
+                    Toggle("Notify me when a client schedules or publishes", isOn: $model.tellsNews)
+                } header: {
+                    Text("Notifications")
+                } footer: {
+                    Text("Says which client, which account and when, never what was written. The app must be open.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             LookSettings()
         }
         .formStyle(.grouped)
