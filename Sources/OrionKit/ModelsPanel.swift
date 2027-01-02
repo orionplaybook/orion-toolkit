@@ -34,7 +34,7 @@ public enum ModelsPanel {
     public static let listTools: Set<String> = ["list_models", "models"]
 
     public static func applies(to m: ToolManifest) -> Bool {
-        m.has("models") && ["models.discover", "models.add", "models.remove"].contains(where: m.has)
+        m.has("models") && ["models.discover", "models.add", "models.remove", "models.default"].contains(where: m.has)
     }
 
     /// Chat models of an LLM engine that the tool lists but never uses are the engine's business.
@@ -78,6 +78,13 @@ public enum ModelsPanel {
     public static func rename(name: String, to new: String) -> [String] { ["models", "rename", name, new] }
     public static func canRename(_ model: ToolModels.Model, _ manifest: ToolManifest) -> Bool {
         manifest.has("models.rename") && model.renamable == true
+    }
+    public static func engine(_ id: String) -> [String] { ["models", "engine", id] }
+    /// The engines to choose from; none when there is nothing to choose (spec 0072).
+    public static func engines(_ m: ToolModels?, _ manifest: ToolManifest) -> [ToolModels.Engine] {
+        guard manifest.has("models.engine"), let all = m?.engines else { return [] }
+        let offered = all.filter { $0.installed || $0.chosen }
+        return offered.count > 1 ? offered : []
     }
     public static let clean = ["models", "clean", "--yes"]
 

@@ -87,6 +87,11 @@ extension AppModel {
                      failed: "\(name) was not made the default.", always: true)
     }
 
+    /// Another LLM engine for the tool, with the default it had there (spec 0072).
+    func chooseEngine(_ engine: ToolModels.Engine, on id: String) {
+        changeModels(id, ModelsPanel.engine(engine.id), doing: "Changing to \(engine.name)", failed: "The engine was not changed.", always: true)
+    }
+
     func cleanModels(_ id: String) {
         changeModels(id, ModelsPanel.clean, doing: "Freeing space", failed: "The unused downloads were not deleted.", restart: false)
     }

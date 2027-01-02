@@ -37,6 +37,8 @@ public struct ToolStatus: Decodable, Sendable, Equatable {
     public let runsOn: [Part]?
     /// What the tool still needs from its user and its `setup` would settle, in one sentence (spec 0028).
     public let setupNeeded: String?
+    /// The actions that get an MCP tool ready and are needed now, by their id: why, in one or two sentences (spec 0080).
+    public let actionNeeded: [String: String]?
     private let details: Details?
     /// The version the running server answers with; `version` is the one in its folder (spec 0045).
     public var runningVersion: String? { details?.runningVersion }
@@ -62,6 +64,7 @@ public struct ToolStatus: Decodable, Sendable, Equatable {
         case loadedModels = "loaded_models"
         case runsOn = "runs_on"
         case setupNeeded = "setup_needed"
+        case actionNeeded = "action_needed"
     }
 }
 
@@ -102,7 +105,9 @@ public struct ToolTokens: Decodable, Sendable, Equatable {
         public let name: String
         /// When it was made, as the tool wrote it (ISO 8601).
         public let created: String?
-        public init(name: String, created: String? = nil) { self.name = name; self.created = created }
+        /// The tool made it for itself, such as for its self-test (spec 0076).
+        public let own: Bool?
+        public init(name: String, created: String? = nil, own: Bool? = nil) { self.name = name; self.created = created; self.own = own }
         public var createdDate: Date? {
             guard let created else { return nil }
             let f = ISO8601DateFormatter()
@@ -147,6 +152,68 @@ public struct ToolFolders: Decodable, Sendable, Equatable {
     }
 }
 
+/// What the list command of `mcp.files` answers: files whose text can fill a field (spec 0075).
+public struct ToolFiles: Decodable, Sendable, Equatable {
+    public struct File: Decodable, Sendable, Equatable, Identifiable {
+        public let path: String
+        public let title: String
+        public let detail: String?
+        public var id: String { path }
+    }
+    public let files: [File]
+
+    /// Most a file may have. The contract asks servers to accept that much.
+    public static let limit = 4_000_000
+
+    /// One line for each file in the menu, by its path; the file's name too where two would read the same.
+    public static func names(_ files: [File]) -> [String: String] {
+        let lines = files.map { f in
+            let title = oneLine(f.title)
+            return [title.count > 70 ? title.prefix(69) + "…" : title, oneLine(f.detail ?? "")].filter { !$0.isEmpty }.joined(separator: "  –  ")
+        }
+        let count = Dictionary(grouping: lines, by: { $0 }).mapValues(\.count)
+        return Dictionary(zip(files, lines).map { f, l in
+            (f.path, count[l]! > 1 ? "\(l)  –  \((f.path as NSString).lastPathComponent)" : l)
+        }, uniquingKeysWith: { a, _ in a })
+    }
+
+    private static func oneLine(_ s: String) -> String {
+        s.components(separatedBy: CharacterSet.whitespacesAndNewlines.union(.controlCharacters)).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    public struct Problem: Error, Equatable, Sendable { public let sentence: String }
+
+    /// The arguments with the text of each chosen file in place of its path.
+    public static func withTexts(_ fields: [FormField], _ arguments: JSONValue) -> Result<JSONValue, Problem> {
+        let names = Set(fields.filter(\.isFileText).map(\.name))
+        var members: [JSONValue.Member] = []
+        for m in arguments.members ?? [] {
+            guard names.contains(m.key), let path = m.value.string else { members.append(m); continue }
+            switch text(of: path) {
+            case .failure(let p): return .failure(p)
+            case .success(let t): members.append(.init(m.key, .string(t)))
+            }
+        }
+        return .success(.object(members))
+    }
+
+    static func text(of path: String) -> Result<String, Problem> {
+        let name = (path as NSString).lastPathComponent
+        func no(_ why: String) -> Result<String, Problem> { .failure(Problem(sentence: "“\(name)” \(why)")) }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) else { return no("is no longer there. Choose another file.") }
+        guard !isFolder.boolValue else { return no("is a folder.") }
+        let size = (try? FileManager.default.attributesOfItem(atPath: (path as NSString).resolvingSymlinksInPath)[.size] as? Int) ?? 0
+        guard size <= limit else { return no("is too large: at most \(limit / 1_000_000) MB.") }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            return no("could not be read. macOS may not allow this app to read its folder: see Privacy & Security in System Settings.")
+        }
+        guard let text = String(data: data, encoding: .utf8) else { return no("is not a text file.") }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return no("is empty.") }
+        return .success(text)
+    }
+}
+
 /// `ctl models list --json`.
 public struct ToolModels: Decodable, Sendable, Equatable {
     public struct Model: Decodable, Sendable, Equatable {
@@ -179,12 +246,24 @@ public struct ToolModels: Decodable, Sendable, Equatable {
         /// What it is the default for now, in the same words (spec 0052).
         public let defaultTitles: [String]?
         public let details: Details?
+        /// What is wrong with it, such as a default that the engine no longer has (spec 0072).
+        public let problem: String?
         enum CodingKeys: String, CodingKey {
-            case details, name, kind, loaded, busy, `default`, repo, revision, licence, aliases, removable, renamable
+            case problem, details, name, kind, loaded, busy, `default`, repo, revision, licence, aliases, removable, renamable
             case sizeGB = "size_gb", memoryGB = "memory_gb", contextLength = "context_length", lastUsed = "last_used"
             case usedBy = "used_by", defaultFor = "default_for", description
             case canDefault = "can_default", defaultTitles = "default_titles"
         }
+    }
+    /// An LLM engine that the tool can use (spec 0072).
+    public struct Engine: Decodable, Sendable, Equatable, Identifiable {
+        public let id: String
+        public let name: String
+        public let installed: Bool
+        public let chosen: Bool
+        public let problem: String?
+        /// The `ctl` words that settle the problem, in Terminal.
+        public let command: [String]?
     }
     /// One thing a model can be the default for: "transcription", "new images"...
     public struct Use: Decodable, Sendable, Equatable, Hashable {
@@ -240,6 +319,9 @@ public struct ToolModels: Decodable, Sendable, Equatable {
     public var unused: [Unused]? = nil
     /// Models that come with the tool and are not installed (spec 0052).
     public var available: [ModelCandidates.Candidate]? = nil
+    /// The models are those of the chosen one; nil for a tool that runs its models itself.
+    public var engines: [Engine]? = nil
+    public var engine: Engine? { engines?.first(where: \.chosen) }
 
     /// The names of the models a tool or action takes, in the tool's order.
     public func names(for user: String) -> [String] {

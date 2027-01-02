@@ -262,8 +262,8 @@ public enum MCPJobs {
 
     /// Runs one tool to its end: when the server cannot read a path the user chose and offers
     /// `prepare_upload`, uploads it and runs the call again, once; then, while the answer is a
-    /// running job, follows it with the job tool, telling `progress` each step. A transcript that
-    /// comes in pages is read to its end.
+    /// running job, follows it with the job tool, telling `progress` each step. A transcript or a
+    /// document that comes in parts is read to its end.
     public static func run(_ tool: MCPTool, arguments: JSONValue, tools: [MCPTool], client: MCPClient,
                            transport: HTTPTransport, chosenPaths: [String], pause: Duration = .seconds(1),
                            progress: @Sendable (String) -> Void = { _ in }) async throws -> MCPResult {
@@ -295,22 +295,22 @@ public enum MCPJobs {
         }
     }
 
-    /// The answer with its whole transcript, when it held only the first part of it.
+    /// The answer with its whole text, when it held only the first part of it.
     static func allPages(_ first: MCPResult, more: (String, Double) async throws -> MCPResult) async throws -> MCPResult {
         guard !first.isError, let start = first.json, let id = start["job_id"]?.string,
-              var text = start["transcript"]?.string, var offset = start["next_offset"]?.number else { return first }
+              let key = ["transcript", "markdown"].first(where: { start[$0]?.string != nil }), var text = start[key]?.string, var offset = start["next_offset"]?.number else { return first }
         while true {
             try Task.checkCancellation()
             let page = try await more(id, offset)
             if page.isError { return page }
-            guard let j = page.json, let part = j["transcript"]?.string else { throw MCPError.badAnswer("a part of the transcript is missing") }
+            guard let j = page.json, let part = j[key]?.string else { throw MCPError.badAnswer("a part of the text is missing") }
             text += part
             guard let next = j["next_offset"]?.number else { break }
-            guard next > offset else { throw MCPError.badAnswer("the transcript's parts do not follow each other") }
+            guard next > offset else { throw MCPError.badAnswer("the text's parts do not follow each other") }
             offset = next
         }
         let whole = JSONValue.object((start.members ?? []).filter { !["next_offset", "next"].contains($0.key) })
-            .setting("transcript", .string(text))
+            .setting(key, .string(text))
         return MCPResult(content: [.text(whole.text(pretty: false))], structured: whole)
     }
 }

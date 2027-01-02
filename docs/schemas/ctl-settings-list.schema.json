@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ctl settings list --json, and what settings set and settings reset answer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["settings"],
+  "properties": {
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "group", "title", "help", "type", "value", "default"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$" },
+          "group": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "help": { "type": "string", "maxLength": 160 },
+          "type": { "enum": ["text", "boolean", "integer", "choice", "folder", "list"] },
+          "value": { "type": ["string", "boolean", "integer", "array"], "items": { "type": "string" } },
+          "default": { "type": ["string", "boolean", "integer", "array"], "items": { "type": "string" } },
+          "choices": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "min": { "type": "integer" },
+          "advanced": { "type": "boolean" }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "type": { "const": "boolean" } } },
+            "then": { "properties": { "value": { "type": "boolean" }, "default": { "type": "boolean" } } }
+          },
+          {
+            "if": { "properties": { "type": { "const": "integer" } } },
+            "then": { "properties": { "value": { "type": "integer" }, "default": { "type": "integer" } } }
+          },
+          {
+            "if": { "properties": { "type": { "const": "list" } } },
+            "then": { "properties": { "value": { "type": "array" }, "default": { "type": "array" } } }
+          },
+          {
+            "if": { "properties": { "type": { "enum": ["text", "choice", "folder"] } } },
+            "then": { "properties": { "value": { "type": "string" }, "default": { "type": "string" } } }
+          },
+          {
+            "if": { "properties": { "type": { "const": "choice" } } },
+            "then": { "required": ["choices"] }
+          }
+        ]
+      }
+    }
+  }
+}

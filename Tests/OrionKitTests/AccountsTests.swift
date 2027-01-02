@@ -79,8 +79,26 @@ import Testing
         func manifest(_ features: [String]) throws -> ToolManifest { try JSONDecoder().decode(ToolManifest.self, from: Data(manifestJSON(features: features).utf8)) }
         let all = try manifest(["status", "config", "tokens", "accounts", "clients"]), none = try manifest(["status", "config", "tokens"])
         #expect(AccountsPanel.hasAccounts(all) && AccountsPanel.hasClients(all))
-        #expect(!AccountsPanel.hasAccounts(none) && !AccountsPanel.hasClients(none))
+        #expect(!AccountsPanel.hasAccounts(none) && AccountsPanel.hasClients(none) && !AccountsPanel.limitsClients(none) && AccountsPanel.limitsClients(all))
         #expect(try !AccountsPanel.hasClients(manifest(["status", "config", "clients"])))
+    }
+
+    /// Decisions, Voice and Images: who has a token, and nothing to choose (spec 0076).
+    @Test func clientsWithoutLimits() throws {
+        let tokens = try JSONDecoder().decode(ToolTokens.self, from: Data(#"{"tokens":[{"name":"agent","created":"2026-12-20T15:00:00Z"},{"name":"test","own":true}]}"#.utf8))
+        let list = ToolClients(tokens)
+        #expect(list.clients.map(\.name) == ["agent", "test"] && list.clients.map { $0.own == true } == [false, true])
+        #expect(!list.hasLimits && !list.hasLevels && list.publishing == nil)
+    }
+
+    @Test func aToolNamesItsAccounts() throws {
+        let list = try JSONDecoder().decode(ToolClients.self, from: Data(#"""
+        {"accounts_title":"sites","levels":[{"id":"read","title":"Can read","publishes":false}],"accounts":[],
+         "clients":[{"name":"a","level":"read","all_accounts":true,"accounts":[]},{"name":"b","level":"read","all_accounts":false,"accounts":[]},
+                    {"name":"c","level":"read","all_accounts":false,"accounts":["x","y","z"]}]}
+        """#.utf8))
+        #expect(list.clients.map(list.accountsText) == ["All sites", "No sites", "3 sites"])
+        #expect(list.hasLimits && !list.hasLevels)
     }
 
     @Test func whatAClientMayDo() throws {
@@ -103,7 +121,7 @@ import Testing
                                (#"echo '{"token":"zz-secret"}'; exit 1"#, .failure(.init(sentence: "The client was not added. The tool did not answer in the expected form."))),
                                (#"echo '{"error":{"code":"exists","message":"There is already one."}}'; exit 1"#, .failure(.init(sentence: "There is already one.")))] {
             try dir.file("ctl", "#!/bin/sh\necho \"$*\" > args\n\(body)\n", executable: true)
-            let got = await ToolClients.add("x", level: "read", accounts: .only(["a", "b"]), runner: CtlRunner(folder: dir.url, ctl: "ctl"))
+            let got = await ToolClients.add("x", limits: ToolClients.limits(level: "read", accounts: .only(["a", "b"])), runner: CtlRunner(folder: dir.url, ctl: "ctl"))
             #expect(got == wanted)
             #expect(try String(contentsOf: dir.url.appendingPathComponent("args"), encoding: .utf8) == "tokens add x --level read --accounts=a,b --json\n")
         }

@@ -72,7 +72,7 @@ Checked by [`orion-tool.schema.json`](orion-tool.schema.json). Example:
 | `ctl` | yes | The `ctl` executable, relative to the tool's root. It stays inside the tool's folder (also after following links) and is not the install script. |
 | `install` | no | `script`: what to run first (relative path, inside the tool's folder); `installed_when`: a relative path that exists once installed. The app decides "installed" from this path alone, because `ctl` may not run before the install. While an install the app started is running, or after one that failed or was stopped, the app shows the tool as not installed even if the path exists. Leave the object out for a tool that needs no install. |
 | `features` | yes | What the `ctl` supports, from the list below. The app only offers what is listed. |
-| `mcp` | servers with MCP | Says the server has MCP, and its usual `path` (`/mcp`). The address the app connects to is `mcp_url` from `ctl config --json`. `help` (optional): what the app writes beside a field of an MCP tool's form, in place of the schema's description, which is meant for agents: `"create_image.seed": "The same seed and prompt give the same image."`, or `"*.seed"` for every tool. At most 160 characters; `""` when the label already says it. `hide` (optional): fields the app leaves out, written the same way (`"decide_choice.id"`), for what only a program needs; only optional fields, which then keep their default. `advanced` (optional): the names of the MCP tools shown in Advanced mode only. `last` (optional): the names of those shown after everything else, the actions included. `forms` (optional): fields the app shows as something better than their schema says, written the same way (`"decide_choice.criteria": "options"`): `options` (rows of a name and its meaning; an object of strings), `levels` (rows in order, lowest first; a list of strings), or `questions` (typed questions; an object of `{type, instructions, criteria}`). `choices` (optional): values the app offers as a menu for a text field, written the same way (`"create_image.size": ["square", "16:9"]`); any other value can still be typed. `short` (optional): what the switch at the top of the page calls an MCP tool, in one or two words of at most 20 characters (`"list_recordings": "Recordings"`); everywhere else it keeps its title. |
+| `mcp` | servers with MCP | Says the server has MCP, and its usual `path` (`/mcp`). The address the app connects to is `mcp_url` from `ctl config --json`. `help` (optional): what the app writes beside a field of an MCP tool's form, in place of the schema's description, which is meant for agents: `"create_image.seed": "The same seed and prompt give the same image."`, or `"*.seed"` for every tool. At most 160 characters; `""` when the label already says it. `hide` (optional): fields the app leaves out, written the same way (`"decide_choice.id"`), for what only a program needs; only optional fields, which then keep their default. `advanced` (optional): the names of the MCP tools shown in Advanced mode only. `last` (optional): the names of those shown after everything else, the actions included. `forms` (optional): fields the app shows as something better than their schema says, written the same way (`"decide_choice.criteria": "options"`): `options` (rows of a name and its meaning; an object of strings), `levels` (rows in order, lowest first; a list of strings), or `questions` (typed questions; an object of `{type, instructions, criteria}`). `choices` (optional): values the app offers as a menu for a text field, written the same way (`"create_image.size": ["square", "16:9"]`); any other value can still be typed. `files` (optional): text fields that take the text of a file, written the same way, see [Text from a file](#text-from-a-file). `short` (optional): what the switch at the top of the page calls an MCP tool, in one or two words of at most 20 characters (`"list_recordings": "Recordings"`); everywhere else it keeps its title. |
 | `requires` | no | `macos` (lowest version, `"26.0"`), `arch` (`arm64` or `any`), `commands` (programs that must be on the `PATH`). The app checks them before installing. |
 | `memory_gb` | no | `typical` and `max` memory in use, for the app's memory view. |
 | `actions` | no | Commands the app offers next to the MCP tools, see [Actions](#actions-commands-the-app-can-run). |
@@ -99,6 +99,7 @@ contract version.
 | `models.unload` | `models unload NAME` |
 | `models.default` | `models default NAME [--for USE]` |
 | `models.rename` | `models rename NAME NEW` |
+| `models.engine` | `models engine ID`, and `engines` in `models list --json` |
 | `service` | `start`, `stop`, `restart` |
 | `selftest` | `selftest` |
 | `update` | `update`, `update --check [--json]` |
@@ -111,6 +112,8 @@ contract version.
 | `accounts` | `accounts list|add|rename|move|remove`, `logins rename|remove` and `refresh`, each with `--json`; in Terminal, `logins add --names-later` and `logins key NAME`; with `notices`, also `logins notice NAME ID --json` |
 | `clients` | `clients list --json`, `clients set NAME [--level LEVEL] [--accounts LIST] --json`, and the same two options for `tokens add` (needs `tokens`); with `publishing`, also `clients pause|resume --json` |
 | `activity` | `activity --json [--limit N] [--client NAME] [--account NAME] [--reads]`; with `publishes`, also `--published` |
+| `sites` | `sites list --json`, `sites set NAME --account paid|free [--per-month N] --json`, `sites signout NAME --json`, `sites remove NAME --json`; with a window of their own, `sites add NAME URL --account paid|free [--per-month N]` and `sites signin NAME` |
+| `settings` | `settings list --json`, `settings set ID --value VALUE --json`, `settings reset ID --json` |
 
 Every tool also supports `version --json` and `--help`, which are not listed as features.
 `--help` prints usage, names every command the listed features promise, exits `0` and changes
@@ -140,7 +143,7 @@ nothing.
   (`actions`) gets 60 seconds.
 - **One change at a time.** A second `update`, `models add` or `models remove` while one runs is
   refused with one sentence.
-- **Quick answers.** `version`, `status`, `config`, `tokens list`, `models list`, `accounts list`, `clients list` and `activity` answer
+- **Quick answers.** `version`, `status`, `config`, `tokens list`, `models list`, `accounts list`, `clients list`, `sites list`, `settings list` and `activity` answer
   within 10 seconds, also when the service is not running.
 
 ## JSON output
@@ -211,6 +214,9 @@ and `setup` would settle, such as "LM Studio needs an API token.", or `null`. Th
 button that runs `setup` in Terminal. Another program that is merely stopped is not a missing setup, and
 neither is something optional. `setup` can be run again at any time, and does not ask for what it has.
 
+`action_needed` (optional) names the [actions](#actions-commands-the-app-can-run) with `for` that are needed now, each with one or two
+sentences that say why: `{"search-setup": "No search program answers at http://127.0.0.1:8888."}`. Empty or left out: none.
+
 `processes` (optional) lists the running processes that make up the tool, so the app can show
 their memory and CPU: `name` (short, for people), `pid`, and `role`, `tool` for the tool's own
 process (its server) or `engine` for a program on this Mac that does the work for it (LM Studio
@@ -270,7 +276,11 @@ app shows this, opens the command in Terminal, and never asks for a key itself.
 { "tokens": [ { "name": "orion-toolkit", "created": "2026-12-20T15:00:00+01:00" } ] }
 ```
 
-`tokens add` with a name that exists fails with code `exists`. `tokens list` never shows a token.
+`tokens add` with a name that exists fails with code `exists`. `tokens list` never shows a token. `own` (optional): `true`
+for a client that the tool made for itself, such as for its self-test; the app says so before it removes it.
+
+The app shows the clients in a tab of every tool with `tokens`: who has a token, **Add client…** and **Remove…**. With the
+feature `clients` it also shows what each one may do. A new token must work at once, without a restart.
 
 ### `models list --json`
 
@@ -328,8 +338,21 @@ An optional top-level `unused` lists downloads of the tool that no model uses an
 `[ { "repo": "mlx-community/Old-Model", "size_gb": 1.2 } ]`: exactly what `models clean` deletes. The
 app offers to free that space.
 
+For a tool that serves models through an LLM engine, an optional top-level `engines` lists those it can use:
+
+```text
+"engines": [ { "id": "lmstudio", "name": "LM Studio", "installed": true, "chosen": true, "problem": "LM Studio needs a token.", "command": ["model-key"] },
+             { "id": "ollama", "name": "Ollama", "installed": true, "chosen": false } ]
+```
+
+The models are those of the engine that is chosen. When two or more are installed, or the chosen one is not, the app shows a
+menu that runs `models engine ID` (feature `models.engine`); each engine keeps its own default. `problem` (optional): one sentence, when the chosen
+engine cannot be used; `command` (optional): the `ctl` words that settle it by asking for a key, which the app opens in Terminal.
+A model's `problem` (optional) is one sentence about it, such as a default that the engine no longer has. When the engine does not
+answer, list the default alone, with `loaded` and `size_gb` as `null`.
+
 The app shows the models in a tab of its own for a tool with `models` and at least one of
-`models.discover`, `models.add` and `models.remove`; an MCP tool named `list_models` or `models` is
+`models.discover`, `models.add`, `models.remove` and `models.default`; an MCP tool named `list_models` or `models` is
 then left out of the page.
 
 `used_by` (optional) names the MCP tools and the `actions` whose `model` this model can be, for
@@ -427,6 +450,32 @@ app only shows. `folders add PATH` and `folders remove PATH` answer the same obj
 tool must restart to use it. They write to the tool's own local settings and never delete a file. A folder as wide as
 the home folder is refused.
 
+### Text from a file
+
+For a text field of an MCP tool that takes a whole document, `mcp.files` in the manifest names the command that lists the
+files to offer:
+
+```text
+"files": { "translate_page.clipping": { "list": ["clippings"], "extensions": ["md", "txt"], "or": "url" } }
+```
+
+The app runs the command in `list` with `--limit 25 --json`, shows its files as a menu, "None" first and "Other…" last, reads the
+one that is chosen and sends its text. So the MCP tool gets text, as from any client, and no client gets a right to read files.
+`extensions` (optional) limits the window of "Other…". `or` (optional) names the text field that can be filled in instead, when
+exactly one of the two is needed: the app then shows both in Default mode too. A file may have 4 MB, so the server must
+accept a request of 5 MB. The command only reads, is quick, and answers, newest first:
+
+```json
+{
+  "files": [
+    { "path": "/Users/you/Clippings/A title.md", "title": "A title", "detail": "2026-12-31 · example.com",
+      "saved": "2026-12-31T10:00:00-05:00" }
+  ]
+}
+```
+
+`title` and `detail` are one line each; `detail` (optional) tells files with the same title apart. With no files, the list is empty.
+
 ### `accounts list --json`
 
 For a tool in front of several accounts of an online service. A *login* is one account there, with its key; an *account* is
@@ -503,6 +552,9 @@ a client that may do nothing. `all_accounts` includes those added later. `client
 the client's next request; `--accounts` is `all`, names with commas, or empty for none. `tokens add` without these options
 gives the lowest level.
 
+`accounts_title` (optional, in the plural): the tool's own word for its accounts, such as `"sites"`; the menus then say "All sites".
+A client's `own` is as in `tokens list`. With one level only, the app shows none.
+
 `account_levels` (optional): the level of each account that has another one than `level`, by name, `null` for no access. `level`
 is then the lowest one, which an account added later gets. With this field the app also runs `clients set NAME --account ACCOUNT
 --level LEVEL`, for one account; `--level` without `--account` sets all of them.
@@ -511,6 +563,53 @@ is then the lowest one, which an account added later gets. With this field the a
 scheduled are still to go out (`null`: not known). `clients pause` sets `allowed` to `false`: from the next request on, and for requests
 that wait, no client can do more than the highest level that does not publish. `clients resume` gives each what it had. Both answer the
 same object as `clients list`. A switch that cannot be read counts as off.
+
+### `sites list --json`
+
+For a tool that reads websites with the sign-in of its owner:
+
+```json
+{
+  "sites": [
+    { "name": "example", "site": "example.com", "account": "free", "state": "ok", "problem": null,
+      "today": 2, "per_day": 40, "this_month": 3, "per_month": 5, "clients": ["my-agent"] }
+  ]
+}
+```
+
+`name` is the short name clients are given the site under: no spaces or commas, and no `-` first. `account`: `paid`, or `free` for one with a number of
+articles a month, which then has `this_month` and `per_month`. `state` is `ok`, `attention` (the sign-in seems to have ended),
+`resting` (nothing more is read for now) or `signed_out`; `problem` is one sentence about it. `today` and `per_day`: pages read,
+and the most a day. `clients`: who may use it.
+
+`sites add` and `sites signin` open a window of the tool's own, where the owner signs in; they end when it is closed, and a stop
+closes it: a site that was being added is then not kept. The app never sees a password or a session. `sites signout` deletes the
+session and keeps the site; `sites remove` deletes both, and the clients' right to use it. The app asks before these two. They
+and `sites set` answer the new list, and apply from the next request on.
+
+### `settings list --json`
+
+For a tool whose settings can be changed in the app:
+
+```json
+{
+  "settings": [
+    { "id": "clips.folder", "group": "Files", "title": "Folder", "help": "New files go here.", "type": "folder",
+      "value": "/Users/you/Clippings", "default": "/Users/you/Documents/Clippings" },
+    { "id": "pages.per_day", "group": "Pages", "title": "Pages a day", "help": "", "type": "integer",
+      "value": 40, "default": 40, "min": 1, "advanced": true }
+  ]
+}
+```
+
+The app shows them by `group`, in this order. `title` has at most 40 characters and `help` 160. `type` is `text`, `boolean`, `integer`, `choice`
+(one of `choices`), `folder` (a path) or `list` (texts). A `text` may have `choices` too: the app offers them, and any other
+value can be typed. `min` is for an `integer`. `advanced: true` keeps a setting out of Default mode. `default` is what
+`settings reset ID` goes back to. Never list a key, a token or a port.
+
+`settings set ID --value VALUE` takes a text as it is, a `boolean` as `true` or `false`, and a `list` as JSON. It and `settings
+reset` write only that setting, to the tool's own local file, and answer the new list. A value that is refused changes nothing, and
+the message says why: the app shows it at the setting. When the server runs, the app then offers a restart.
 
 ### `activity --json`
 
@@ -596,7 +695,13 @@ builds one form per tool from its `inputSchema`. So:
   MCP tool named `prepare_upload`, the app uploads the file through it and passes the value it
   returns instead.
 - Results the app shows by their type: text, images (MCP image content or a `file` path), and
-  JSON for the rest.
+  JSON for the rest. Three shapes of JSON are shown to be read, with the JSON itself in Advanced mode only:
+  - **A list:** `results`, each with a `title` and an `http` or `https` `url`, and optionally `site`, `published`, `authors` (a text or a
+    list), `journal` and `excerpt`.
+  - **A text:** `markdown`, or `summary` with a list `points`; optionally `title`, `source`, `author` and `published`.
+  - Both may have a `note`, and a text `hidden_instructions: true`, which the app shows as a warning. Everything is shown as plain text.
+- A `transcript` or a `markdown` may come in parts: with `job_id` and `next_offset`, the app asks the job tool for the next part, with
+  `job_id` and `offset`, until there is no `next_offset`, and shows the whole.
 
 ## Actions: commands the app can run
 
@@ -641,6 +746,10 @@ an empty optional param is left out. `type` is one of:
 | `boolean` | A switch. |
 | `file` | A path field with Choose…, for an existing file (`extensions` limits the panel). |
 | `save` | A path field with Save As…, for a file the command writes (`extensions` offers the types). When the command ends, the app shows that file: a picture, a sound to play, Show in Finder. With `always: true` the app gives a temporary file when the field is left empty, plays the sound (or shows the picture) when the command ends, and offers to play it again and to save it. |
+
+`for` (optional) is the name of an MCP tool that the action gets ready, such as by finding a program it needs. The action then has no place of its
+own in the switch: its form is on that tool's page, with every option, and only while `action_needed` in `status --json` names it. After it
+worked, the app reads the status again and offers to restart a running server.
 
 The output is shown live, with a Stop button; `long: true` says the command usually takes more
 than a few seconds. An action never waits for input: its `args` include the tool's own "don't

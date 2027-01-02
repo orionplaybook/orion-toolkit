@@ -25,6 +25,12 @@ struct MCPRun: Equatable {
     var asked: [String: String] = [:]
 }
 
+/// The files a tool offers for a field, or why there is no list.
+struct ToolFilesState: Equatable {
+    var files: [ToolFiles.File] = []
+    var problem: String?
+}
+
 extension AppModel {
     /// The client for a running server with MCP and the app's token, or why there is none.
     func mcpClient(_ id: String) async -> Result<(MCPClient, String), MCPProblem> {
@@ -72,7 +78,7 @@ extension AppModel {
     }
 
     /// Runs one MCP tool on a server; one run at a time per server.
-    func runMCP(_ tool: MCPTool, arguments: JSONValue, chosenPaths: [String], on id: String) {
+    func runMCP(_ tool: MCPTool, arguments: JSONValue, chosenPaths: [String], fields: [FormField] = [], on id: String) {
         guard runningTool(id) == nil else { return }
         let key = Self.runKey(id, tool: tool.name)
         let tools = mcpTools[id]?.tools ?? []
@@ -80,6 +86,13 @@ extension AppModel {
         for q in arguments["questions"]?.members ?? [] { mcpRuns[key]?.asked[q.key] = q.value["instructions"]?.string }
         mcpTasks[id] = Task { [weak self] in
             guard let self else { return }
+            // Read here and not when the form is checked: reading may take a moment, or a question from macOS.
+            let read = await Task.detached { ToolFiles.withTexts(fields, arguments) }.value
+            guard case .success(let arguments) = read else {
+                if case .failure(let p) = read { self.finishRun(id, key, problem: p.sentence) }
+                return
+            }
+            guard !Task.isCancelled else { return self.finishRun(id, key, stopped: true) }
             switch await self.mcpClient(id) {
             case .failure(let p):
                 self.finishRun(id, key, problem: p.sentence(self.entry(id)?.tool.name ?? id))
@@ -106,6 +119,19 @@ extension AppModel {
             }
         }
     }
+
+    /// Asks a tool for the files whose text can fill a field (spec 0075).
+    func loadFiles(_ source: ToolManifest.FileSource, on id: String) async {
+        guard let t = ready(id) else { return }
+        let answer: Result<ToolFiles, Error> = await Self.run(CtlRunner(folder: t.folder, manifest: t.manifest), source.arguments)
+        guard !Task.isCancelled else { return }  // the form was left: the next one asks again
+        switch answer {
+        case .success(let f): toolFiles[Self.filesKey(id, source)] = ToolFilesState(files: f.files)
+        case .failure(let e): toolFiles[Self.filesKey(id, source)] = ToolFilesState(problem: (e as? CtlError)?.sentence ?? e.localizedDescription)
+        }
+    }
+
+    static func filesKey(_ id: String, _ source: ToolManifest.FileSource) -> String { "\(id)/\(source.list.joined(separator: " "))" }
 
     /// Results belong to a tool or command of a server, as the switch lists them.
     static func runKey(_ id: String, tool: String) -> String { "\(id)/tool:\(tool)" }
@@ -209,6 +235,10 @@ extension AppModel {
                             commandRuns[key]?.run.lines = []  // only where the temporary file was written
                             if ResultSorter.kind(of: saved.path) == .audio { player.play(saved) }
                         }
+                    }
+                    if action.helps != nil {  // its card goes once the tool no longer asks for it
+                        if result.succeeded, entry(id)?.loadedStatus?.running == true { needsRestart.insert(id) }
+                        await refresh()
                     }
                 }
             }

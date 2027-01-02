@@ -47,7 +47,7 @@ extension SearchPage {
     public init(tool: DiscoveredTool, commands: [String] = [], models: [String] = []) {
         self.init(id: tool.id, name: tool.name, words: tool.known?.searchWords ?? [],
                   folder: tool.presence.folder?.lastPathComponent ?? tool.known?.folder ?? "", summary: tool.summary,
-                  commands: (tool.manifest?.actions ?? []).map(\.title) + commands, models: models)
+                  commands: (tool.manifest?.actions ?? []).filter { $0.helps == nil }.map(\.title) + commands, models: models)
     }
 
     public static let lmStudio = SearchPage(id: "page:lm-studio", name: "LM Studio", words: LMStudio.searchWords)

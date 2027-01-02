@@ -61,6 +61,12 @@ public enum Catalog {
             summary: "Measures how fast your local LLMs run in LM Studio, Ollama or oMLX.",
             symbol: "speedometer", kind: .cli,
             searchWords: ["speed", "performance", "measure", "compare", "test"]),
+        KnownTool(
+            id: "web-clipper", name: "Web Clipper", folder: "web-clipper-server",
+            repository: URL(string: "https://github.com/orionplaybook/web-clipper-server")!,
+            summary: "Web search, pages and PDFs as clean Markdown, summaries, translations, pictures.",
+            symbol: "scissors",
+            searchWords: ["browser", "search", "article", "clip", "clipping", "markdown", "summary", "summarize", "translate", "translation", "pdf", "news"]),
     ]
 
     public static func tool(id: String) -> KnownTool? { tools.first { $0.id == id } }

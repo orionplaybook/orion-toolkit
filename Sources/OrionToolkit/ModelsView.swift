@@ -1,7 +1,7 @@
 import OrionKit
 import SwiftUI
 
-/// A tool's models (spec 0020). Default mode lists them; Advanced also finds, adds and removes them.
+/// A tool's models (spec 0020). Default mode lists them and chooses the default; Advanced also finds, adds and removes them.
 struct ModelsView: View {
     @Environment(AppModel.self) private var model
     let entry: ToolEntry
@@ -17,11 +17,13 @@ struct ModelsView: View {
         let known = model.models[id]
         let shown = known.map(ModelsPanel.shown) ?? []
         let unused = known?.unused ?? []
+        let engines = ModelsPanel.engines(known, manifest)
         VStack(alignment: .leading, spacing: 18) {
             Card {
                 HStack {
                     Label("Models", systemImage: "square.stack.3d.up").font(.headline)
                     Spacer()
+                    if !engines.isEmpty { engineMenu(engines) }
                     if model.advancedMode, manifest.has("models.remove"), !unused.isEmpty {
                         Button("Free space…") { freeing = true }.disabled(model.isBusy(id))
                     }
@@ -29,17 +31,31 @@ struct ModelsView: View {
                 if known == nil {
                     HStack { ProgressView().controlSize(.small); Text("Reading the models…").foregroundStyle(.secondary) }
                 }
+                if let engine = known?.engine, let problem = engine.problem {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        ProblemLine(text: problem)
+                        Spacer(minLength: 8)
+                        if let command = engine.command {
+                            Button("Set key…") { model.openInTerminal(id, command) }.controlSize(.small)
+                                .help("Asked for in Terminal, without showing it")
+                        }
+                    }
+                }
+                if known?.engines != nil, known?.engine?.problem == nil, shown.isEmpty {
+                    Text("No model yet. Download one in \(known?.engine?.name ?? "the engine").").font(.callout).foregroundStyle(.secondary)
+                }
                 ForEach(shown, id: \.name) { m in
                     if m.name != shown.first?.name { Divider() }
                     ModelRow(m: m, remove: model.advancedMode && manifest.has("models.remove") && m.removable == true
                              ? { removing = m.name } : nil,
                              rename: model.advancedMode && ModelsPanel.canRename(m, manifest) ? { renaming = Renaming(id: m.name) } : nil,
-                             defaults: model.advancedMode ? ModelsPanel.defaults(m, manifest) : [],
+                             defaults: ModelsPanel.defaults(m, manifest),
                              makeDefault: { model.makeDefault(m.name, for: $0, on: id) },
                              load: ModelsPanel.canLoad(m, manifest) ? { model.loadModel(m.name, on: id) } : nil,
                              unload: ModelsPanel.canUnload(m, manifest) ? { model.unloadModel(m.name, on: id) } : nil,
                              busy: model.isBusy(id),
-                             kept: model.advancedMode && manifest.has("models.remove") && m.removable == false && ModelsPanel.defaultText(m) == nil)
+                             kept: model.advancedMode && manifest.has("models.remove") && m.removable == false && ModelsPanel.defaultText(m) == nil,
+                             ofEngine: known?.engines != nil)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -80,6 +96,16 @@ struct ModelsView: View {
         }
     }
 
+    /// Shown only when there is a choice (spec 0072).
+    private func engineMenu(_ engines: [ToolModels.Engine]) -> some View {
+        Picker("Engine", selection: Binding(
+            get: { engines.first(where: \.chosen)?.id ?? "" },
+            set: { new in if let e = engines.first(where: { $0.id == new }), !e.chosen { model.chooseEngine(e, on: id) } })) {
+            ForEach(engines) { Text($0.name).tag($0.id) }
+        }
+        .fixedSize().disabled(model.isBusy(id))
+        .help("The program that runs the models. Each keeps its own default.")
+    }
 }
 
 /// A change waits for the tool's restart.
@@ -115,6 +141,8 @@ struct ModelRow: View {
     let busy: Bool
     /// Not a default, and still not removable: the tool's settings use it.
     var kept = false
+    /// Its engine keeps the files: an unknown size does not mean that it is not downloaded.
+    var ofEngine = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -127,6 +155,7 @@ struct ModelRow: View {
                 }
             }
             if let repo = m.repo { RepoLine(repo: repo, revision: m.revision) }
+            if let problem = m.problem { ProblemLine(text: problem) }
             if let about = m.description, !about.isEmpty {
                 Text(about).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -172,7 +201,7 @@ struct ModelRow: View {
 
     private var figures: String {
         var parts: [String] = []
-        if let s = ModelsPanel.gb(m.sizeGB) { parts.append(s) } else { parts.append("not downloaded") }
+        if let s = ModelsPanel.gb(m.sizeGB) { parts.append(s) } else if !ofEngine { parts.append("not downloaded") }
         if let g = ModelsPanel.gb(m.memoryGB) { parts.append("\(g) in memory") }
         // The licence is usually the end of the description already.
         if let l = m.licence, m.description?.localizedCaseInsensitiveContains(l) != true { parts.append(l) }

@@ -21,7 +21,7 @@ import Testing
     @Test func aListedToolThatIsNotFoundHasItsGroup() {
         let tools = ToolDiscovery(searchRoots: []).discover()
         let groups = Dictionary(uniqueKeysWithValues: tools.map { ($0.id, $0.group) })
-        #expect(groups == ["voice": .servers, "image": .servers, "decision": .servers, "benchmark": .utilities])
+        #expect(groups == ["voice": .servers, "image": .servers, "decision": .servers, "benchmark": .utilities, "web-clipper": .servers])
     }
 
     @Test func aCollapsedGroupShowsItsWorstState() {

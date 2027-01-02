@@ -37,9 +37,28 @@
       "items": {
         "$ref": "#/$defs/unused"
       }
+    },
+    "engines": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/engine"
+      }
     }
   },
   "$defs": {
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "installed", "chosen"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "installed": { "type": "boolean" },
+        "chosen": { "type": "boolean" },
+        "problem": { "type": ["string", "null"] },
+        "command": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
     "model": {
       "type": "object",
       "additionalProperties": false,
@@ -105,6 +124,12 @@
           ]
         },
         "licence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "problem": {
           "type": [
             "string",
             "null"

@@ -51,7 +51,7 @@ enum ManifestShape {
         }
         if let v = o["mcp"] {
             if let mcp = v as? [String: Any] {
-                object(mcp, "mcp", ["path", "help", "hide", "advanced", "last", "forms", "choices", "short"], required: ["path"], &p)
+                object(mcp, "mcp", ["path", "help", "hide", "advanced", "last", "forms", "choices", "files", "short"], required: ["path"], &p)
                 if let h = mcp["help"] {
                     if let help = h as? [String: Any] {
                         for key in help.keys.sorted() { string(help, key, &p, field: "mcp.help.\(key)", max: 160) }
@@ -75,6 +75,21 @@ enum ManifestShape {
                     if let choices = c as? [String: Any] {
                         for key in choices.keys.sorted() { names(choices, key, "mcp.choices.\(key)", #"^(?s:.)+\z"#, &p) }
                     } else { p.append("mcp.choices: should be object") }
+                }
+                if let f = mcp["files"] {
+                    if let files = f as? [String: Any] {
+                        for key in files.keys.sorted() {
+                            let at = "mcp.files.\(key)"
+                            guard let source = files[key] as? [String: Any] else { p.append("\(at): should be object"); continue }
+                            object(source, at, ["list", "extensions", "or"], required: ["list"], &p)
+                            if let list = source["list"], (list as? [String]).map({ $0.isEmpty || $0.contains("") }) ?? true {
+                                p.append("\(at).list: should be a command, as a list of words")
+                            }
+                            names(source, "extensions", "\(at).extensions", #"^[a-z0-9]+\z"#, &p)
+                            if (source["extensions"] as? [Any])?.isEmpty == true { p.append("\(at).extensions: is empty") }
+                            string(source, "or", &p, field: "\(at).or", min: 1)
+                        }
+                    } else { p.append("mcp.files: should be object") }
                 }
                 names(mcp, "hide", "mcp.hide", #"^[^\s.]+\.[^\s.]+\z"#, &p)
                 for key in ["advanced", "last"] { names(mcp, key, "mcp.\(key)", #"^(?s:.)+\z"#, &p) }
@@ -119,11 +134,12 @@ enum ManifestShape {
 
     private static func action(_ item: Any, _ at: String, _ p: inout [String]) {
         guard let a = item as? [String: Any] else { p.append("\(at): should be object"); return }
-        object(a, at, ["id", "title", "short", "description", "args", "long", "params", "advanced"], required: ["id", "title", "args"], &p)
+        object(a, at, ["id", "title", "short", "description", "args", "long", "params", "advanced", "for"], required: ["id", "title", "args"], &p)
         string(a, "id", &p, field: "\(at).id", pattern: #"^[a-z][a-z0-9-]*\z"#)
         string(a, "title", &p, field: "\(at).title", min: 1, max: 60)
         string(a, "short", &p, field: "\(at).short", min: 1, max: 20)
         string(a, "description", &p, field: "\(at).description", min: 1, max: 200)
+        string(a, "for", &p, field: "\(at).for", min: 1)
         if let args = a["args"], !((args as? [Any])?.allSatisfy { $0 is String } ?? false) {
             p.append("\(at).args: should be an array of strings")
         }

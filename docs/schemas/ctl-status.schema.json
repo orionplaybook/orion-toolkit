@@ -114,6 +114,13 @@
         }
       }
     },
+    "action_needed": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "setup_needed": {
       "type": [
         "string",

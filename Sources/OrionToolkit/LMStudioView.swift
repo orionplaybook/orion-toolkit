@@ -19,7 +19,7 @@ struct LMStudioCard: View {
                 Image(systemName: LMStudioApp.symbol).font(.title2).foregroundStyle(.tint).frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("LM Studio").font(.headline)
-                    Text("Runs the language models that Decisions and Benchmark use.")
+                    Text("Runs the language models that your tools use.")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -44,7 +44,7 @@ struct LMStudioView: View {
         let run = model.longRuns[AppModel.lmStudioID]
         StableScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Subtitle(text: "The language models that Decisions and Benchmark use. They are managed in LM Studio.")
+                Subtitle(text: "The language models that your tools use. They are managed in LM Studio.")
                 Card {
                     HStack(spacing: 10) {
                         LMStudioDot(studio: studio)

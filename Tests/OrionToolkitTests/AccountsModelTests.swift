@@ -66,7 +66,7 @@ import Testing
 
     @Test func aNewTokenIsNotKept() async {
         await model.loadClients(id)
-        #expect(await model.addClient("new", level: "read", accounts: .all, on: id) == .success("zz-secret"))
+        #expect(await model.addClient("new", limits: ToolClients.limits(level: "read", accounts: .all), on: id) == .success("zz-secret"))
         #expect(calls.contains("tokens add new --level read --accounts=all --json"))
         #expect(!"\(model.clients)\(model.access)".contains("zz-secret"))
         await model.setClient("agent", level: "full", on: id)
@@ -85,7 +85,7 @@ import Testing
     }
 
     @Test func aToolWithoutTheFeaturesIsNeverAsked() async throws {
-        model.entries = [try entry(features: #""status", "tokens""#)]
+        model.entries = [try entry(features: #""status""#)]
         await model.loadAccounts(id)
         await model.loadClients(id)
         await model.askToChange(.removeLogin("main"), on: id)

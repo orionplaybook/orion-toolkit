@@ -26,6 +26,8 @@ struct AdvancedSection: View {
         case accounts, clients
         /// What the clients did (spec 0064).
         case activity
+        /// The websites it reads with its owner's sign-in, and what can be set (specs 0077 and 0078).
+        case sites, settings
 
         var key: String {
             switch self {
@@ -36,13 +38,15 @@ struct AdvancedSection: View {
             case .accounts: return "accounts"
             case .clients: return "clients"
             case .activity: return "activity"
+            case .sites: return "sites"
+            case .settings: return "settings"
             }
         }
     }
 
     private var running: Bool { entry.loadedStatus?.running == true }
     private var hasMCP: Bool { manifest.mcp != nil }
-    private var commands: [ToolManifest.Action] { manifest.actions ?? [] }
+    private var commands: [ToolManifest.Action] { (manifest.actions ?? []).filter { $0.helps == nil } }
 
     /// MCP tools a person picks; the helpers the app uses on its own are left out.
     private func visibleTools(_ tools: [MCPTool]) -> [MCPTool] {
@@ -54,21 +58,31 @@ struct AdvancedSection: View {
         }
     }
 
+    /// What gets this MCP tool ready and is still to be done (spec 0080).
+    private func needed(for tool: String) -> [(action: ToolManifest.Action, why: String)] {
+        (manifest.actions ?? []).compactMap { a in
+            guard a.helps == tool, let why = entry.loadedStatus?.actionNeeded?[a.id] else { return nil }
+            return (a, why)
+        }
+    }
+
     private func items(_ tools: [MCPTool]) -> [Item] {
         let last = Set(manifest.mcp?.last ?? []), tools = visibleTools(tools)
         let all = tools.filter { !last.contains($0.name) }.map(Item.tool) + commands.map(Item.command)
             + tools.filter { last.contains($0.name) }.map(Item.tool)
             + (manifest.has("gallery") ? [.gallery] : [])
             + (AccountsPanel.hasAccounts(manifest) ? [.accounts] : [])
+            + (SitesPanel.applies(to: manifest) ? [.sites] : [])
             + (AccountsPanel.hasClients(manifest) ? [.clients] : [])
             + (AccountsPanel.hasActivity(manifest) ? [.activity] : [])
             + (ModelsPanel.applies(to: manifest) ? [.models] : [])
+            + (ToolSettings.applies(to: manifest) ? [.settings] : [])
         guard !model.advancedMode else { return all }
         return all.filter {
             switch $0 {
             case .tool(let t): return manifest.mcp?.advanced?.contains(t.name) != true
             case .command(let a): return a.advanced != true
-            case .models, .gallery, .accounts, .clients, .activity: return true
+            case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: return true
             }
         }
     }
@@ -114,7 +128,22 @@ struct AdvancedSection: View {
                     ClientsView(entry: entry, adding: $addingClient)
                 } else if chosen == .activity {
                     ActivityView(entry: entry)
+                } else if chosen == .sites {
+                    SitesView(entry: entry)
+                } else if chosen == .settings {
+                    ToolSettingsView(entry: entry)
                 } else if let chosen {
+                    if case .tool(let t) = chosen {
+                        if model.needsRestart.contains(entry.id), (manifest.actions ?? []).contains(where: { $0.helps == t.name }) { RestartCard(entry: entry) }
+                        ForEach(needed(for: t.name), id: \.action.id) { one in
+                            WarningLine(text: one.why).fixedSize(horizontal: false, vertical: true)
+                            ItemCard(entry: entry, item: .command(one.action), ctl: manifest.ctl, serverRunning: true, allOptions: true)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let c = model.commandRuns[AppModel.runKey(entry.id, command: one.action.id)] {
+                                Card { LongRunBox(run: c.run, title: c.title) { model.stopCommand(entry.id) } }.fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
                     ItemCard(entry: entry, item: chosen, ctl: manifest.ctl, serverRunning: running || manifest.kind == .cli)
                         .fixedSize(horizontal: false, vertical: true)
                         .id(chosen.key)  // each tool or command has its own state
@@ -263,6 +292,8 @@ extension AdvancedSection.Item {
         case .accounts: return "Accounts"
         case .clients: return "Clients"
         case .activity: return "Activity"
+        case .sites: return "Sites"
+        case .settings: return "Settings"
         }
     }
 
@@ -271,7 +302,7 @@ extension AdvancedSection.Item {
         switch self {
         case .tool(let t): return names[t.name]
         case .command(let a): return a.short
-        case .models, .gallery, .accounts, .clients, .activity: return nil
+        case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: return nil
         }
     }
 
@@ -283,7 +314,7 @@ extension AdvancedSection.Item {
             return parts.first.isEmpty ? (title, "") : parts
         case .command(let a):
             return (a.description ?? a.title, "Runs “\(ctl) \(a.args.joined(separator: " "))”.")
-        case .models, .gallery, .accounts, .clients, .activity: return (title, "")
+        case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: return (title, "")
         }
     }
 
@@ -291,7 +322,7 @@ extension AdvancedSection.Item {
         switch self {
         case .tool(let t): return FormBuilder.fields(t.inputSchema)
         case .command(let a): return ActionForms.fields(a)
-        case .models, .gallery, .accounts, .clients, .activity: return []
+        case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: return []
         }
     }
 }
@@ -303,13 +334,15 @@ struct ItemCard: View {
     let item: AdvancedSection.Item
     let ctl: String
     let serverRunning: Bool
+    /// Shows every option in Default mode too.
+    var allOptions = false
     @State private var confirm = false
 
     private var key: String { "\(entry.id)/\(item.key)" }
     /// What was typed, for the fields in sight: an option changed in Advanced mode is kept for it,
     /// and never used unseen in Default mode.
     private var values: [String: FieldValue] {
-        let (main, options) = FormBuilder.shown(fields, advanced: model.advancedMode)
+        let (main, options) = FormBuilder.shown(fields, advanced: model.advancedMode || allOptions)
         let seen = Set((main + options).map(\.name))
         return (model.mcpValues[key] ?? [:]).filter { seen.contains($0.key) }
     }
@@ -319,12 +352,12 @@ struct ItemCard: View {
             let mcp = entry.tool.manifest?.mcp
             let own = FormBuilder.withHelp(FormBuilder.without(mcp?.hide, item.fields, for: t.name), mcp?.help, for: t.name)
             let formed = FormBuilder.withSuggestions(FormBuilder.withForms(own, mcp?.forms, for: t.name), mcp?.choices, for: t.name)
-            return FormBuilder.withModels(formed, model.models[entry.id], for: t.name, other: false)
+            return FormBuilder.withFiles(FormBuilder.withModels(formed, model.models[entry.id], for: t.name, other: false), mcp?.files, for: t.name)
         case .command(let a):
             let models = model.models[entry.id]
             return FormBuilder.withChoices(FormBuilder.withModels(item.fields, models, for: a.id, other: true), models, for: a.id,
                                            model.mcpValues[key] ?? [:])
-        case .models, .gallery, .accounts, .clients, .activity: return []
+        case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: return []
         }
     }
 
@@ -332,7 +365,7 @@ struct ItemCard: View {
         let fields = self.fields
         let values = self.values
         let problem = check(fields, values)
-        let (main, optional) = FormBuilder.shown(fields, advanced: model.advancedMode)
+        let (main, optional) = FormBuilder.shown(fields, advanced: model.advancedMode || allOptions)
         let running = self.running
         Card {
             heading
@@ -343,7 +376,7 @@ struct ItemCard: View {
             HStack(spacing: 10) {
                 Button { run(problem) } label: { Text("Run").frame(minWidth: 60) }
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.return, modifiers: .command)
+                    .keyboardShortcut(allOptions ? nil : KeyboardShortcut(.return, modifiers: .command))
                     .disabled(running != nil || problem != nil || !serverRunning)
                 Group {
                     if !serverRunning { Text("Start \(entry.tool.name) first.") }
@@ -355,6 +388,11 @@ struct ItemCard: View {
             .padding(.top, 4)
         }
         .id(key)
+        // When the form comes up, and after each run: that may have saved a file.
+        .task(id: "\(key) \(running != nil)") {
+            guard running == nil else { return }
+            for s in Set(fields.compactMap(fileSource)) { await model.loadFiles(s, on: entry.id) }
+        }
         .confirmationDialog("Run \(item.title)?", isPresented: $confirm) {
             Button("Run", role: .destructive) { start() }
         } message: {
@@ -399,7 +437,7 @@ struct ItemCard: View {
 
     private func row(_ f: FormField, _ values: [String: FieldValue]) -> some View {
         // Read when asked, not from `values`: a text box given the text from before a keystroke puts the cursor at the end.
-        FieldRow(field: f, note: note(f, values), value: Binding(
+        FieldRow(field: f, note: note(f, values), files: fileSource(f).flatMap { model.toolFiles[AppModel.filesKey(entry.id, $0)]?.files } ?? [], value: Binding(
             get: { model.mcpValues[key]?[f.name] ?? FormBuilder.initialValue(f) },
             set: {
                 if case .command(let a) = item, f.isModel, case .text(let name) = $0 {
@@ -410,13 +448,20 @@ struct ItemCard: View {
             }))
     }
 
+    /// Where the files of a field's menu come from (spec 0075).
+    private func fileSource(_ f: FormField) -> ToolManifest.FileSource? {
+        guard f.isFileText, case .tool(let t) = item, let files = entry.tool.manifest?.mcp?.files else { return nil }
+        return files["\(t.name).\(f.name)"] ?? files["*.\(f.name)"]
+    }
+
     /// The line under a field: about the chosen model for a model menu, else the field's own help.
     private func note(_ f: FormField, _ values: [String: FieldValue]) -> String {
+        if let s = fileSource(f), let problem = model.toolFiles[AppModel.filesKey(entry.id, s)]?.problem { return problem }
         guard case .model(let names, let earlier, _) = f.kind else { return f.help }
         var chosen = ""
         if case .text(let s)? = values[f.name] { chosen = s }
         let user: String
-        switch item { case .tool(let t): user = t.name; case .command(let a): user = a.id; case .models, .gallery, .accounts, .clients, .activity: return f.help }
+        switch item { case .tool(let t): user = t.name; case .command(let a): user = a.id; case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: return f.help }
         if let n = model.models[entry.id]?.note(for: user, chosen: chosen) { return n }
         return (names + earlier).contains(chosen) ? "" : f.help
     }
@@ -428,7 +473,7 @@ struct ItemCard: View {
             return model.runningTool(entry.id).map { (FormBuilder.readable($0.tool), $0.tool == t.name) }
         case .command(let a):
             return model.runningCommand(entry.id).map { ($0.title, $0.actionID == a.id) }
-        case .models, .gallery, .accounts, .clients, .activity: return nil
+        case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: return nil
         }
     }
 
@@ -455,10 +500,10 @@ struct ItemCard: View {
                 default: return []
                 }
             }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("/") }
-            model.runMCP(t, arguments: a, chosenPaths: paths, on: entry.id)
+            model.runMCP(t, arguments: a, chosenPaths: paths, fields: fields, on: entry.id)
         case .command(let a):
             model.runCommand(a, values: values, on: entry.id)
-        case .models, .gallery, .accounts, .clients, .activity: break
+        case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: break
         }
     }
 }
@@ -558,7 +603,7 @@ struct ResultCard: View {
                     if let saved = c.saved { FileView(url: saved, kind: ResultSorter.kind(of: saved.path), temporary: c.temporary) }
                 }
             }
-        case .models, .gallery, .accounts, .clients, .activity: EmptyView()
+        case .models, .gallery, .accounts, .clients, .activity, .sites, .settings: EmptyView()
         }
     }
 }
@@ -567,6 +612,8 @@ struct ResultCard: View {
 struct FieldRow: View {
     let field: FormField
     let note: String
+    /// The files a field can take its text from.
+    var files: [ToolFiles.File] = []
     @Binding var value: FieldValue
 
     var body: some View {
@@ -605,7 +652,7 @@ struct FieldRow: View {
             if multiline { Editor(text: text, mono: false) }
             else {
                 HStack {
-                    TextField(field.label, text: text, prompt: Text(field.required ? "" : "Default"))
+                    TextField(field.label, text: text, prompt: Text(field.required || field.eitherOr ? "" : "Default"))
                         .textFieldStyle(.roundedBorder).labelsHidden()
                     if path { ChooseButton(extensions: field.extensions) { text.wrappedValue = $0 } }
                 }
@@ -629,6 +676,8 @@ struct FieldRow: View {
             ModelMenu(field: field, names: named, earlier: own, group: "The model's own", prompt: "Name", other: true, text: text)
         case .suggested(let values):
             ModelMenu(field: field, names: values, prompt: "Value", other: true, text: text)
+        case .fileText:
+            FileMenu(field: field, files: files, path: text)
         case .integer(let lo, let hi), .number(let lo, let hi):
             TextField(field.label, text: text, prompt: Text(Self.range(lo, hi, required: field.required)))
                 .textFieldStyle(.roundedBorder).labelsHidden()
@@ -758,6 +807,37 @@ struct ModelMenu: View {
     }
 }
 
+/// The files whose text a field can take, by their titles, and "Other…" to choose one (spec 0075).
+struct FileMenu: View {
+    let field: FormField
+    let files: [ToolFiles.File]
+    @Binding var path: String
+
+    private static let otherTag = "\u{0}other"
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) { menu.fixedSize(); menu }
+            .takesFile(true) { path = $0 }
+    }
+
+    private var menu: some View {
+        let names = ToolFiles.names(files)
+        return Picker(field.label, selection: Binding(
+            get: { path },
+            // Once the menu has closed.
+            set: { new in if new == Self.otherTag { Task { @MainActor in if let p = chooseFile(field.extensions) { path = p } } } else { path = new } })) {
+            Text(field.required ? "Choose one" : "None").tag("")
+            ForEach(files) { f in Text(verbatim: names[f.path] ?? f.title).tag(f.path) }
+            Divider()
+            if !path.isEmpty && !files.contains(where: { $0.path == path }) {
+                Text(verbatim: (path as NSString).lastPathComponent).tag(path)
+            }
+            Text("Other…").tag(Self.otherTag)
+        }
+        .labelsHidden()
+    }
+}
+
 struct Editor: View {
     @Binding var text: String
     let mono: Bool
@@ -777,19 +857,21 @@ private func contentTypes(_ extensions: [String]) -> [UTType] {
     extensions.compactMap { UTType(filenameExtension: $0) }
 }
 
+@MainActor private func chooseFile(_ extensions: [String]) -> String? {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    let types = contentTypes(extensions)
+    if !types.isEmpty { panel.allowedContentTypes = types }
+    return panel.runModal() == .OK ? panel.url?.path : nil
+}
+
 struct ChooseButton: View {
     var extensions: [String] = []
     let chosen: (String) -> Void
     var body: some View {
-        Button("Choose…") {
-            let panel = NSOpenPanel()
-            panel.canChooseFiles = true
-            panel.canChooseDirectories = false
-            panel.allowsMultipleSelection = false
-            let types = contentTypes(extensions)
-            if !types.isEmpty { panel.allowedContentTypes = types }
-            if panel.runModal() == .OK, let url = panel.url { chosen(url.path) }
-        }
+        Button("Choose…") { if let path = chooseFile(extensions) { chosen(path) } }
     }
 }
 
@@ -860,6 +942,8 @@ struct PartView: View {
         case .answers(let answers, let note, let json): AnswersView(answers: answers, note: note, json: json, asked: asked)
         case .file(let url, let kind): FileView(url: url, kind: kind)
         case .transcript(let t): TranscriptSave(file: t)
+        case .found(let f): FoundView(found: f)
+        case .document(let d): DocumentView(document: d)
         }
     }
 }

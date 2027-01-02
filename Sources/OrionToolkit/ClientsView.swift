@@ -6,7 +6,7 @@ private func publishNote(_ level: ToolClients.Level?) -> String {
     [level.map { "\($0.title)." }, level?.description, "What it publishes is public, under your name."].compactMap { $0 }.joined(separator: " ")
 }
 
-/// Who may connect to a tool, what each may do and with which accounts (spec 0058).
+/// Who may connect to a tool (spec 0076), and what each may do and with which accounts, for a tool that limits it (spec 0058).
 struct ClientsView: View {
     @Environment(AppModel.self) private var model
     let entry: ToolEntry
@@ -55,13 +55,15 @@ struct ClientsView: View {
         .task(id: id) { await model.loadClients(id) }
         .confirmationDialog("Remove \(removing ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) { if let name = removing { Task { await model.removeClient(name, on: id) } } }
-        } message: { Text("Its token stops working now. To connect it again, it needs a new one.") }
+        } message: { Text((isOwn(removing) ? "\(entry.tool.name) made it for its own self-test. " : "") + "Its token stops working now. To connect it again, it needs a new one.") }
         .confirmationDialog(raising?.title ?? "", isPresented: Binding(get: { raising != nil }, set: { if !$0 { raising = nil } })) {
             Button("Let It Publish") {
                 if let r = raising { set(r) }
             }
         } message: { Text(publishNote(raising?.level)) }
     }
+
+    private func isOwn(_ name: String?) -> Bool { model.clients[id]?.list?.clients.first { $0.name == name }?.own == true }
 
     private func set(_ r: Raising) {
         Task {
@@ -95,13 +97,16 @@ private struct ClientRow: View {
             HStack(spacing: 8) {
                 Text(client.name).font(.body.weight(.medium)).textSelection(.enabled).lineLimit(1)
                 if client.name == AppAccess.consumer { Tag(text: "This app", tint: .accentColor).help("Its access is removed in Details") }
+                if client.own == true { Tag(text: "Self-test", tint: .secondary).help("The tool made it for its own self-test") }
             }
-            Text(dates).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if !dates.isEmpty { Text(dates).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
     }
 
     private var dates: String {
         let added = Self.day(client.created).map { "added \($0)" }
+        // Who used what is known only to a tool that limits its clients.
+        guard list.hasLimits else { return added ?? "" }
         return [added, Self.day(client.lastUsed).map { "last used \($0)" } ?? "never used"].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -126,7 +131,7 @@ private struct ClientRow: View {
 
     private var limits: some View {
         Group {
-            Menu(list.levelText(client)) {
+            if list.hasLevels { Menu(list.levelText(client)) {
                 if list.hasLevelsByAccount(client) {
                     // Above the line: sets every account, whatever each has below it.
                     Menu("All: \(list.levelText(client))") { levels(now: list.commonLevel(of: client), account: nil) }
@@ -138,9 +143,9 @@ private struct ClientRow: View {
                     levels(now: list.commonLevel(of: client), account: nil)
                 }
             }
-            .help(levelHelp)
-            Menu(list.accountsText(client)) { AccountToggles(list: list, choice: list.choice(of: client), pick: setAccounts) }
-                .help(client.allAccounts ? "Every account, also those added later" : client.accounts.map(list.shown).joined(separator: "\n"))
+            .help(levelHelp) }
+            if list.hasLimits { Menu(list.accountsText(client)) { AccountToggles(list: list, choice: list.choice(of: client), pick: setAccounts) }
+                .help(client.allAccounts ? "All \(list.accountsWord), also those added later" : client.accounts.map(list.shown).joined(separator: "\n")) }
             if let remove { Button("Remove…", action: remove) }
         }
         .controlSize(.small).fixedSize().disabled(busy)
@@ -155,7 +160,7 @@ private struct AccountToggles: View {
 
     var body: some View {
         let every = list.accounts.map(\.name)
-        Toggle("All accounts", isOn: Binding(get: { choice == .all }, set: { pick($0 ? .all : .only([])) }))
+        Toggle("All \(list.accountsWord)", isOn: Binding(get: { choice == .all }, set: { pick($0 ? .all : .only([])) }))
         Divider()
         ForEach(list.accounts, id: \.name) { a in
             Toggle(a.shown, isOn: Binding(get: { choice.has(a.name) }, set: { _ in pick(choice.toggling(a.name, of: every)) }))
@@ -188,6 +193,8 @@ struct AddClientSheet: View {
         .confirmationDialog("Let \(name) publish?", isPresented: $asking) {
             Button("Let It Publish") { add() }
         } message: { Text(publishNote(list.levels.first { $0.id == level })) }
+        // With one level, its accounts are all that limits a client: it starts with none.
+        .onAppear { if list.levels.count == 1 { choice = .only([]) } }
         .onAppear { level = list.levels.first { !$0.publishes }?.id ?? list.levels.first?.id ?? "" }
         .task { if model.details[entry.id] == nil { await model.loadDetails(entry.id) } }
     }
@@ -200,7 +207,7 @@ struct AddClientSheet: View {
                 Text("Name")
                 TextField("Name", text: $name).textFieldStyle(.roundedBorder).labelsHidden().onSubmit(send).onChange(of: name) { refused = nil }
             }
-            GridRow {
+            if list.hasLevels { GridRow {
                 Text("Level")
                 VStack(alignment: .leading, spacing: 4) {
                     Picker("Level", selection: $level) { ForEach(list.levels) { Text($0.title).tag($0.id) } }.labelsHidden().fixedSize()
@@ -208,11 +215,17 @@ struct AddClientSheet: View {
                         Text(about).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-            }
-            GridRow {
-                Text("Accounts")
-                VStack(alignment: .leading, spacing: 4) { AccountToggles(list: list, choice: choice) { choice = $0 } }.toggleStyle(.checkbox)
-            }
+            } }
+            if list.hasLimits { GridRow {
+                Text(list.accountsWord.prefix(1).uppercased() + list.accountsWord.dropFirst())
+                VStack(alignment: .leading, spacing: 4) {
+                    AccountToggles(list: list, choice: choice) { choice = $0 }
+                    if !list.hasLevels, let about = list.levels.first?.description {
+                        Text(about).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.checkbox)
+            } }
         }
         .disabled(working)
         if let problem { Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
@@ -237,7 +250,7 @@ struct AddClientSheet: View {
         }
     }
 
-    private var canSend: Bool { !working && !level.isEmpty && AccountsPanel.nameProblem(name) == nil }
+    private var canSend: Bool { !working && (!level.isEmpty || !list.hasLimits) && AccountsPanel.nameProblem(name) == nil }
 
     private func send() {
         guard canSend else { return }
@@ -248,7 +261,7 @@ struct AddClientSheet: View {
         guard canSend else { return }
         working = true
         Task {
-            switch await model.addClient(name, level: level, accounts: choice, on: entry.id) {
+            switch await model.addClient(name, limits: list.hasLimits ? ToolClients.limits(level: level, accounts: choice) : [], on: entry.id) {
             case .success(let made): token = made
             case .failure(let why): refused = why.sentence
             }

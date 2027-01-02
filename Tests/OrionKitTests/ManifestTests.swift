@@ -3,6 +3,13 @@ import Testing
 @testable import OrionKit
 
 @Suite struct ManifestTests {
+    @Test func anActionThatGetsAnMCPToolReady() throws {
+        let json = #"{"id": "find", "title": "Find it", "args": ["find"], "for": "search"}"#
+        #expect(try JSONDecoder().decode(ToolManifest.Action.self, from: Data(json.utf8)).helps == "search")
+        let status = #"{"installed": true, "running": true, "message": "Running.", "action_needed": {"find": "Nothing answers."}}"#
+        #expect(try JSONDecoder().decode(ToolStatus.self, from: Data(status.utf8)).actionNeeded == ["find": "Nothing answers."])
+    }
+
     @Test func readsAGoodManifest() throws {
         let t = try TempFolder()
         defer { withExtendedLifetime(t) {} }

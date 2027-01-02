@@ -41,6 +41,8 @@ HELP_WORDS = {
     "accounts": ["accounts", "logins", "refresh"],
     "clients": ["clients"],
     "activity": ["activity"],
+    "sites": ["sites"],
+    "settings": ["settings"],
 }
 
 
@@ -372,8 +374,18 @@ def check_commands(folder: Path, manifest: dict, report: Report, timeout: float)
         checks.append(("clients list", ["clients", "list"], "ctl-clients-list.schema.json"))
     if "activity" in features:
         checks.append(("activity", ["activity"], "ctl-activity.schema.json"))
+    if "sites" in features:
+        checks.append(("sites list", ["sites", "list"], "ctl-sites-list.schema.json"))
+    if "settings" in features:
+        checks.append(("settings list", ["settings", "list"], "ctl-settings-list.schema.json"))
     if "autoupdate" in features:
         checks.append(("autoupdate status", ["autoupdate", "status"], "ctl-autoupdate-status.schema.json"))
+
+    listed = []  # mcp.files: each list command once
+    for f in manifest.get("mcp", {}).get("files", {}).values():
+        if f["list"] not in listed:
+            listed.append(f["list"])
+            checks.append(("files", [*f["list"], "--limit", "25"], "ctl-files-list.schema.json"))
 
     for name, args, schema in checks:
         what = f"{ctl} {' '.join(args)} --json"
@@ -393,12 +405,17 @@ def check_commands(folder: Path, manifest: dict, report: Report, timeout: float)
                     problems.append(f"{key}: missing (required for a server)")
         if name == "status" and not problems and "setup" in features and "setup_needed" not in obj:
             problems.append("setup_needed: missing (required with the feature setup)")
+        if name == "status" and not problems:
+            helping = {a["id"] for a in manifest.get("actions", []) if "for" in a}
+            problems += [f"action_needed: {i!r} is not an action with \"for\" in the manifest" for i in obj.get("action_needed", {}) if i not in helping]
         if name == "config" and not problems and manifest["kind"] == "server":
             for key in ("url", "mcp_url") if "mcp" in manifest else ("url",):
                 if key not in obj:
                     problems.append(f"{key}: missing (required for a server)")
         if name == "config" and not problems and "gallery" in features and "saves_to" not in obj:
             problems.append("saves_to: missing (required with the feature gallery)")
+        if name == "models list" and not problems and "models.engine" in features and not any(e["chosen"] for e in obj.get("engines", [])):
+            problems.append("engines: none is chosen (required with the feature models.engine)")
         if name == "autoupdate status" and not problems and "update.back" in features and "previous" not in obj:
             problems.append("previous: missing (required with the feature update.back)")
         if problems:
@@ -411,7 +428,7 @@ def check_commands(folder: Path, manifest: dict, report: Report, timeout: float)
         else:
             report.line("PASS", what, f"valid ({seconds:.1f} s)")
 
-    not_run = [f for f in features if f in ("models.discover", "models.add", "models.remove", "models.load", "models.unload", "models.default", "models.rename",
+    not_run = [f for f in features if f in ("models.discover", "models.add", "models.remove", "models.load", "models.unload", "models.default", "models.rename", "models.engine",
                                               "service", "selftest", "update", "update.back", "logs", "setup")]
     if "tokens" in features:
         not_run.insert(0, "tokens add/revoke")
@@ -421,6 +438,10 @@ def check_commands(folder: Path, manifest: dict, report: Report, timeout: float)
         not_run.append("accounts add/rename/move/remove, logins, refresh")
     if "clients" in features:
         not_run.append("clients set")
+    if "sites" in features:
+        not_run.append("sites add/signin/set/signout/remove")
+    if "settings" in features:
+        not_run.append("settings set/reset")
     if not_run:
         report.line("INFO", "commands", "named in --help but not run here, they change things "
                     "or take long: " + ", ".join(not_run))

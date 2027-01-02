@@ -44,11 +44,11 @@ extension AppModel {
         return CtlRunner(folder: t.folder, manifest: t.manifest, timeout: 30)
     }
 
-    private static func sentence(_ e: Error) -> String { (e as? CtlError)?.sentence ?? e.localizedDescription }
+    static func sentence(_ e: Error) -> String { (e as? CtlError)?.sentence ?? e.localizedDescription }
 
     /// One command at a time for each list, in a task no view owns: a change waits for a reading to end
     /// and is never dropped, and leaving the page stops nothing. `busy` is for changes only.
-    private func inTurn<T: Sendable>(_ list: String, _ work: @escaping @MainActor () async -> T) async -> T {
+    func inTurn<T: Sendable>(_ list: String, _ work: @escaping @MainActor () async -> T) async -> T {
         await Task { @MainActor in
             while listsInUse.contains(list) { try? await Task.sleep(for: .milliseconds(50)) }
             listsInUse.insert(list)
@@ -148,6 +148,8 @@ extension AppModel {
     func readAccountsAgain() {
         for id in accounts.keys { Task { await loadAccounts(id) } }
         for id in clients.keys { Task { await loadClients(id) } }
+        for id in sites.keys { Task { await loadSites(id) } }
+        for id in toolSettings.keys { Task { await loadSettings(id) } }
         for id in activity.keys { Task { await loadActivity(id) } }
     }
 
@@ -175,8 +177,10 @@ extension AppModel {
 
     func loadClients(_ id: String) async {
         guard let runner = clientsRunner(id) else { return }
+        let limits = ready(id).map { AccountsPanel.limitsClients($0.manifest) } == true
         await inTurn("clients:\(id)") {
-            let answer: Result<ToolClients, Error> = await Self.run(runner, ToolClients.list)
+            let answer: Result<ToolClients, Error> = limits ? await Self.run(runner, ToolClients.list)
+                : await Self.run(runner, ["tokens", "list"]).map { (t: ToolTokens) in ToolClients(t) }
             switch answer {
             case .success(let list): self.clients[id, default: ClientsState()].list = list; self.clients[id]?.readProblem = nil
             case .failure(let e): self.clients[id, default: ClientsState()].readProblem = Self.sentence(e)
@@ -237,9 +241,9 @@ extension AppModel {
     }
 
     /// The new client's token goes to the sheet that shows it, and nowhere else.
-    func addClient(_ name: String, level: String, accounts: ToolClients.Choice, on id: String) async -> Result<String, ToolClients.Refusal> {
+    func addClient(_ name: String, limits: [String] = [], on id: String) async -> Result<String, ToolClients.Refusal> {
         guard let runner = clientsRunner(id) else { return .failure(.init(sentence: "The client was not added.")) }
-        let answer = await inTurn("clients:\(id)") { await ToolClients.add(name, level: level, accounts: accounts, runner: runner) }
+        let answer = await inTurn("clients:\(id)") { await ToolClients.add(name, limits: limits, runner: runner) }
         if case .success = answer { Task { await clientsChanged(id) } }
         return answer
     }

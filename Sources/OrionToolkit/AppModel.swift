@@ -122,10 +122,15 @@ final class AppModel {
     var folders: [String: ToolFolders] = [:]
     var folderProblems: [String: String] = [:]
     var foldersBusy: Set<String> = []
+    /// The files whose text can fill a field (spec 0075), by tool and command.
+    var toolFiles: [String: ToolFilesState] = [:]
     /// The Accounts and Clients tabs (specs 0057 and 0058).
     var accounts: [String: AccountsState] = [:]
     var clients: [String: ClientsState] = [:]
     var activity: [String: ActivityState] = [:]
+    /// The Sites and Settings tabs (specs 0077 and 0078).
+    var sites: [String: SitesState] = [:]
+    var toolSettings: [String: ToolSettingsState] = [:]
     @ObservationIgnored var listsInUse: Set<String> = []
     /// Notifications of what clients schedule and publish (spec 0066). `newsAllowed`: what macOS says; nil: not asked yet.
     var tellsNews: Bool { didSet { if tellsNews != oldValue { tellsNewsChanged() } } }
@@ -303,6 +308,7 @@ final class AppModel {
             case .get: return "\(e.tool.name) is being downloaded."
             case .models: return "A model of \(e.tool.name) is being changed."
             case .update, .upgrade, .pull: return "\(e.tool.name) is being updated."
+            case .signIn: return "A window to sign in for \(e.tool.name) is open."
             case .selftest, .command, .log: return nil
             }
         }
@@ -783,7 +789,7 @@ final class AppModel {
 /// A get, install or self-test of one tool, and its output (spec 0013).
 struct LongRun: Equatable {
     enum Kind {
-        case get, install, selftest, command, models, update, upgrade, pull, log
+        case get, install, selftest, command, models, signIn, update, upgrade, pull, log
         /// Its output stays on the page when it has worked; the others make way for the next step.
         var keepsResult: Bool { self == .selftest || self == .models || self == .update }
     }

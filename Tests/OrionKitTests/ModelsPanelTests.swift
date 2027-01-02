@@ -30,6 +30,7 @@ private func manifest(_ features: [String]) throws -> ToolManifest {
 
     @Test func onlyAToolThatCanChangeItsModelsHasTheTab() throws {
         #expect(ModelsPanel.applies(to: try manifest(["status", "models", "models.remove"])))
+        #expect(ModelsPanel.applies(to: try manifest(["status", "models", "models.default"])))
         #expect(!ModelsPanel.applies(to: try manifest(["status", "models"])))
         #expect(!ModelsPanel.applies(to: try manifest(["status", "models.add"])))
     }

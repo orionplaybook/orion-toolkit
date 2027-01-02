@@ -13,6 +13,8 @@ public struct FormField: Sendable, Equatable, Identifiable {
         case ofModel(named: [String], own: [String])
         /// One of the values the manifest suggests (`mcp.choices`, spec 0038), or another one typed.
         case suggested([String])
+        /// The text of a file, one of those the tool lists or another one (`mcp.files`, spec 0075). Its value is the path.
+        case fileText(or: String?)
         case integer(min: Double?, max: Double?)
         case number(min: Double?, max: Double?)
         case boolean
@@ -38,7 +40,10 @@ public struct FormField: Sendable, Equatable, Identifiable {
     public let defaultValue: JSONValue?
     /// For a path field: the file extensions the Open panel allows (empty: any file).
     public var extensions: [String] = []
+    /// One of two fields of which exactly one is needed.
+    public var eitherOr = false
     public var id: String { name }
+    public var isFileText: Bool { if case .fileText = kind { return true }; return false }
     public var isModel: Bool { if case .model = kind { return true }; return false }
     public var isOfModel: Bool { if case .ofModel = kind { return true }; return false }
     /// Whether its help fits on one line of a column. A longer one gets the whole width: in a column it would wrap
@@ -48,7 +53,7 @@ public struct FormField: Sendable, Equatable, Identifiable {
     public var isWide: Bool {
         switch kind {
         case .text(let multiline, let path): return multiline || path
-        case .list, .json, .save, .model, .ofModel, .suggested, .options, .levels, .questions: return true
+        case .list, .json, .save, .model, .ofModel, .suggested, .fileText, .options, .levels, .questions: return true
         case .choice, .integer, .number, .boolean: return false
         }
     }
@@ -125,6 +130,20 @@ public enum FormBuilder {
         }
     }
 
+    /// The text fields that the manifest fills from a file (`mcp.files`). Goes last: it marks the field to fill in instead.
+    public static func withFiles(_ fields: [FormField], _ files: [String: ToolManifest.FileSource]?, for tool: String) -> [FormField] {
+        guard let files else { return fields }
+        var out = fields
+        for (i, f) in fields.enumerated() {
+            guard let source = files["\(tool).\(f.name)"] ?? files["*.\(f.name)"], case .text = f.kind else { continue }
+            let other = source.or.flatMap { or in fields.firstIndex { $0.name == or && $0.name != f.name && !$0.required } }
+            out[i] = FormField(name: f.name, label: f.label, help: f.help, kind: .fileText(or: f.required ? nil : other.map { fields[$0].name }),
+                               required: f.required, defaultValue: nil, extensions: source.extensions ?? [])
+            if let other, !f.required { out[i].eitherOr = true; out[other].eitherOr = true }
+        }
+        return out
+    }
+
     /// `create_image` → "Create image"; `wait_s` → "Wait(s)".
     public static func readable(_ name: String) -> String {
         var n = name
@@ -196,12 +215,12 @@ public enum FormBuilder {
         return fields.filter { $0.required || !(hidden.contains("\(tool).\($0.name)") || hidden.contains("*.\($0.name)")) }
     }
 
-    /// What a form asks for. Default mode: only what is required, so that everything else keeps the
+    /// What a form asks for. Default mode: only what is required, or one of two that are, so that everything else keeps the
     /// tool's defaults. Advanced mode: all of it, the required fields first, then the model.
     public static func shown(_ fields: [FormField], advanced: Bool) -> (main: [FormField], options: [FormField]) {
-        let main = fields.filter(\.required)
+        let main = fields.filter { $0.required || $0.eitherOr }
         guard advanced else { return (main, []) }
-        let rest = fields.filter { !$0.required }
+        let rest = fields.filter { !$0.required && !$0.eitherOr }
         return (main + rest.filter(\.isModel), rest.filter { !$0.isModel })
     }
 
@@ -394,6 +413,12 @@ public enum FormBuilder {
                 continue
             }
         }
+        for f in fields {
+            guard case .fileText(let or?) = f.kind, let other = fields.first(where: { $0.name == or }) else { continue }
+            let given = members.filter { $0.key == f.name || $0.key == or }.count
+            if given == 0 { problems.append("Fill in “\(other.label)” or choose a file.") }
+            if given == 2 { problems.append("Use “\(other.label)” or a file, not both.") }
+        }
         return problems.isEmpty ? .success(.object(members)) : .failure(Problems(sentences: problems))
     }
 
@@ -472,6 +497,9 @@ public enum ResultPart: Sendable, Equatable {
     case answers([Answer], note: String, json: String)
     /// A finished transcript, to save as a file (spec 0037); its text is shown by the part after it.
     case transcript(TranscriptFile)
+    /// A list with links, or a document (spec 0079); the part after it is the whole answer as JSON.
+    case found(Reading.Found)
+    case document(Reading.Document)
     /// Text cut to the limit, with its full length.
     case cut(shown: String, total: Int)
 
@@ -494,7 +522,7 @@ public enum ResultSorter {
             case .text(let t):
                 if let v = try? JSONValue.parse(t), v.members != nil || v.array != nil {
                     files += paths(in: v)
-                    if let t = TranscriptFile.read(v) { out.append(.transcript(t)) }
+                    if let t = TranscriptFile.read(v) { out.append(.transcript(t)) } else if let r = reading(v) { out.append(r) }
                     out.append(answers(v) ?? limited(v.text(pretty: true), json: true))
                 } else {
                     out.append(limited(t, json: false))
@@ -509,7 +537,7 @@ public enum ResultSorter {
         }
         if let s = r.structured, s.members != nil, !r.content.contains(where: { if case .text = $0 { return true }; return false }) {
             files += paths(in: s)
-            if let t = TranscriptFile.read(s) { out.append(.transcript(t)) }
+            if let t = TranscriptFile.read(s) { out.append(.transcript(t)) } else if let r = reading(s) { out.append(r) }
             out.append(answers(s) ?? limited(s.text(pretty: true), json: true))
         }
         var seen = Set<String>()
@@ -523,17 +551,28 @@ public enum ResultSorter {
         return out
     }
 
-    /// What a mode shows of an answer: Default has a transcript's words in place of its JSON (spec 0038).
+    static func reading(_ v: JSONValue) -> ResultPart? {
+        guard Answer.read(v) == nil else { return nil }
+        return Reading.Found.read(v).map(ResultPart.found) ?? Reading.Document.read(v).map(ResultPart.document)
+    }
+
+    /// What a mode shows of an answer: Default has a transcript's words in place of its JSON (spec 0038), and a list or
+    /// a document without its JSON (spec 0079).
     public static func shown(_ parts: [ResultPart], advanced: Bool) -> [ResultPart] {
         guard !advanced else { return parts }
-        var out: [ResultPart] = [], transcript: TranscriptFile?
+        var out: [ResultPart] = [], transcript: TranscriptFile?, skip = false
         for p in parts {
+            if skip { skip = false; continue }
             if let t = transcript {
                 transcript = nil
                 out.append(limited(t.words, json: false))  // in place of the JSON, which always follows
                 continue
             }
-            if case .transcript(let t) = p { transcript = t }
+            switch p {
+            case .transcript(let t): transcript = t
+            case .found, .document: skip = true
+            default: break
+            }
             out.append(p)
         }
         return out
@@ -546,8 +585,10 @@ public enum ResultSorter {
 
     static func limited(_ s: String, json: Bool) -> ResultPart {
         if s.utf8.count <= textLimit { return json ? .json(s) : .text(s) }
-        return .cut(shown: String(s.utf8.prefix(textLimit)) ?? String(s.prefix(textLimit / 4)), total: s.utf8.count)
+        return .cut(shown: start(of: s, textLimit), total: s.utf8.count)
     }
+
+    static func start(of s: String, _ bytes: Int) -> String { String(s.utf8.prefix(bytes)) ?? String(s.prefix(bytes / 4)) }
 
     /// Every string under a `file` or `files` key, at any depth.
     static func paths(in v: JSONValue) -> [String] {

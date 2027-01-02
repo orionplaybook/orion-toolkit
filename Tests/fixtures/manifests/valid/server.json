@@ -38,6 +38,10 @@
   "choices": {
    "make.size": ["small", "16:9"]
   },
+  "files": {
+   "make.text": { "list": ["notes", "list"], "extensions": ["md"], "or": "url" },
+   "*.note": { "list": ["notes"] }
+  },
   "forms": {
    "make.sizes": "levels",
    "*.kinds": "options",

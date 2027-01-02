@@ -28,8 +28,20 @@ public struct ToolManifest: Codable, Sendable, Equatable {
         public let forms: [String: String]?
         /// Values to pick from for a text field, by "tool.field" or "*.field"; others can be typed (spec 0038).
         public let choices: [String: [String]]?
+        /// Text fields filled from a file, by "tool.field" or "*.field" (spec 0075).
+        public let files: [String: FileSource]?
         /// What the switch calls an MCP tool, by its name (spec 0061).
         public let short: [String: String]?
+    }
+
+    /// Where the files for a text field come from: the command that lists them.
+    public struct FileSource: Codable, Sendable, Hashable {
+        public let list: [String]
+        public let extensions: [String]?
+        /// The field that can be filled in instead: exactly one of the two is needed.
+        public let or: String?
+        /// The command, for the newest files.
+        public var arguments: [String] { list + ["--limit", "25"] }
     }
 
     public struct Requires: Codable, Sendable, Equatable {
@@ -77,11 +89,18 @@ public struct ToolManifest: Codable, Sendable, Equatable {
         public let params: [Param]?
         /// Shown in Advanced mode only.
         public let advanced: Bool?
+        /// The MCP tool it gets ready: shown on that tool's page, and only while the status asks for it (spec 0080).
+        public let helps: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id, title, short, description, args, long, params, advanced
+            case helps = "for"
+        }
 
         public init(id: String, title: String, description: String? = nil, args: [String], long: Bool? = nil,
-                    params: [Param]? = nil, advanced: Bool? = nil, short: String? = nil) {
+                    params: [Param]? = nil, advanced: Bool? = nil, short: String? = nil, helps: String? = nil) {
             self.id = id; self.title = title; self.description = description; self.args = args; self.long = long; self.params = params
-            self.advanced = advanced; self.short = short
+            self.advanced = advanced; self.short = short; self.helps = helps
         }
     }
 
@@ -190,6 +209,7 @@ public enum ManifestReader {
             problems.append("features: a server must include \"config\"")
         }
         if m.kind == .cli && m.mcp != nil { problems.append("kind: a cli tool has no mcp") }
+        if m.mcp == nil, let a = m.actions?.first(where: { $0.helps != nil }) { problems.append("actions: \(a.id) has \"for\", which needs mcp") }
         if m.kind == .cli && m.features.contains("service") {
             problems.append("kind: a cli tool has no service")
         }

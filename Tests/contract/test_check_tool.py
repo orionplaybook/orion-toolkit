@@ -242,8 +242,11 @@ class ContractExamples(unittest.TestCase):
             "`models discover --json`": ["ctl-models-discover.schema.json"],
             "`update --check --json`": ["ctl-update-check.schema.json"],
             "`folders list --json`": ["ctl-folders-list.schema.json"],
+            "Text from a file": ["ctl-files-list.schema.json"],
             "`accounts list --json`": ["ctl-accounts-list.schema.json"],
             "`clients list --json`": ["ctl-clients-list.schema.json"],
+            "`sites list --json`": ["ctl-sites-list.schema.json"],
+            "`settings list --json`": ["ctl-settings-list.schema.json"],
             "`activity --json`": ["ctl-activity.schema.json"],
             "`autoupdate status --json`": ["ctl-autoupdate-status.schema.json"],
             "JSON output": ["ctl-error.schema.json"],
@@ -432,6 +435,16 @@ class Checker(TempHome):
         self.assertEqual(code, 1)
         self.assertIn("exit code 3", out)
 
+    def test_action_needed_names_an_action_that_helps(self):
+        manifest = json.loads(json.dumps(GOOD_MANIFEST))
+        manifest["actions"] = [{"id": "find", "title": "Find it", "args": ["find"], "for": "say"}, {"id": "other", "title": "Other", "args": ["other"]}]
+        for needed, code in (({}, 0), ({"find": "Nothing answers."}, 0), ({"find": ""}, 1), ({"other": "Nothing answers."}, 1)):
+            outs = dict(GOOD_OUTPUTS)
+            outs["status"] = GOOD_OUTPUTS["status"] | {"action_needed": needed}
+            got, out, _ = self.run_checker(self.make_tool(manifest, outputs=outs, help_text=HELP + " find other"))
+            self.assertEqual(got, code, out)
+            shutil.rmtree(self.tmp / "tool")
+
     def test_setup_needs_setup_needed(self):
         manifest = json.loads(json.dumps(GOOD_MANIFEST))
         manifest["features"].append("setup")
@@ -484,6 +497,31 @@ class Checker(TempHome):
             got, out, _ = self.run_checker(self.make_tool(manifest, outputs=outs, help_text=text))
             self.assertEqual(got, code, out)
             shutil.rmtree(self.tmp / "tool")
+
+    def test_sites_settings_and_engines(self):
+        manifest = json.loads(json.dumps(GOOD_MANIFEST))
+        manifest["features"] += ["sites", "settings", "models.default", "models.engine"]
+        words = HELP + " sites settings"
+        site = {"name": "example", "site": "example.com", "account": "free", "state": "ok", "problem": None, "today": 0, "per_day": 40,
+                "this_month": 1, "per_month": 5, "clients": []}
+        setting = {"id": "clips.tags", "group": "Files", "title": "Tags", "help": "", "type": "list", "value": ["a"], "default": []}
+        engine = {"id": "lmstudio", "name": "LM Studio", "installed": True, "chosen": True, "command": ["model-key"]}
+        for s, t, e, text, expected in (
+                (site, setting, engine, words, 0),
+                (site, setting, engine, HELP, 1),
+                (site | {"name": "-x"}, setting, engine, words, 1),
+                (site | {"account": "trial"}, setting, engine, words, 1),
+                (site | {"session": "secret"}, setting, engine, words, 1),
+                (site, setting | {"value": "a"}, engine, words, 1),
+                (site, setting | {"type": "choice", "value": "a", "default": "a"}, engine, words, 1),
+                (site, setting | {"type": "integer", "value": True, "default": 1}, engine, words, 1),
+                (site, setting | {"type": "text", "value": "a", "default": "", "choices": ["a"]}, engine, words, 0),
+                (site, setting, engine | {"chosen": False}, words, 1)):
+            outs = GOOD_OUTPUTS | {"sites list": {"sites": [s]}, "settings list": {"settings": [t]}, "models list": GOOD_OUTPUTS["models list"] | {"engines": [e]}}
+            with self.subTest(site=s, setting=t, engine=e):
+                code, out, _ = self.run_checker(self.make_tool(manifest, outs, help_text=text))
+                self.assertEqual(code, expected, out)
+                shutil.rmtree(self.tmp / "tool")
 
     def test_activity(self):
         manifest = json.loads(json.dumps(GOOD_MANIFEST))

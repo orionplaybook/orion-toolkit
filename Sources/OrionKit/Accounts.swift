@@ -140,7 +140,9 @@ public enum AccountsPanel {
     public static let listTools: Set<String> = ["list_accounts", "accounts"]
 
     public static func hasAccounts(_ m: ToolManifest) -> Bool { m.has("accounts") }
-    public static func hasClients(_ m: ToolManifest) -> Bool { m.has("clients") && m.has("tokens") }
+    public static func hasClients(_ m: ToolManifest) -> Bool { m.has("tokens") }
+    /// Whether the tool says what each client may do; else its clients are only listed (spec 0076).
+    public static func limitsClients(_ m: ToolManifest) -> Bool { hasClients(m) && m.has("clients") }
     public static func hasActivity(_ m: ToolManifest) -> Bool { m.has("activity") }
 
     /// A change; `asks` ones say first what they will do.
@@ -220,9 +222,11 @@ public struct ToolClients: Decodable, Sendable, Equatable {
         public let accountLevels: [String: String?]?
         public let created: String?
         public let lastUsed: String?
+        /// The tool made it for itself, such as for its self-test (spec 0076).
+        public let own: Bool?
         public var id: String { name }
         enum CodingKeys: String, CodingKey {
-            case name, level, accounts, created, allAccounts = "all_accounts", accountLevels = "account_levels", lastUsed = "last_used"
+            case own, name, level, accounts, created, allAccounts = "all_accounts", accountLevels = "account_levels", lastUsed = "last_used"
         }
         /// Its level with one account; nil: no access.
         public func level(for account: String) -> String? { accountLevels?[account] ?? level }
@@ -249,6 +253,23 @@ public struct ToolClients: Decodable, Sendable, Equatable {
     public let clients: [Client]
     /// Nil when the tool has no such switch.
     public let publishing: Publishing?
+    /// The tool's own word for its accounts, such as "sites" (spec 0076).
+    public let accountsTitle: String?
+    enum CodingKeys: String, CodingKey { case levels, accounts, clients, publishing, accountsTitle = "accounts_title" }
+
+    /// The clients of a tool that does not limit them: who has a token, and no more.
+    public init(_ tokens: ToolTokens) {
+        levels = []; accounts = []; publishing = nil; accountsTitle = nil
+        clients = tokens.tokens.map {
+            Client(name: $0.name, level: nil, allAccounts: true, accounts: [], accountLevels: nil, created: $0.created, lastUsed: nil, own: $0.own)
+        }
+    }
+    /// Whether the tool says what each client may do. A tool that does has a level.
+    public var hasLimits: Bool { !levels.isEmpty }
+    /// With one level there is nothing to choose.
+    public var hasLevels: Bool { levels.count > 1 }
+    /// What the accounts are called: "accounts", or the tool's word.
+    public var accountsWord: String { accountsTitle ?? "accounts" }
 
     /// Whether a new level lets a client publish more than it could before.
     public func startsPublishing(from old: String?, to new: String) -> Bool {
@@ -281,9 +302,9 @@ public struct ToolClients: Decodable, Sendable, Equatable {
 
     /// The accounts of a client in words.
     public func accountsText(_ c: Client) -> String {
-        if c.allAccounts { return "All accounts" }
-        if c.accounts.isEmpty { return "No accounts" }
-        return c.accounts.count > 2 ? "\(c.accounts.count) accounts" : c.accounts.map(shown).joined(separator: ", ")
+        if c.allAccounts { return "All \(accountsWord)" }
+        if c.accounts.isEmpty { return "No \(accountsWord)" }
+        return c.accounts.count > 2 ? "\(c.accounts.count) \(accountsWord)" : c.accounts.map(shown).joined(separator: ", ")
     }
     public func shown(_ name: String) -> String { accounts.first { $0.name == name }?.shown ?? name }
 
@@ -319,14 +340,16 @@ public struct ToolClients: Decodable, Sendable, Equatable {
     }
     public static func set(_ name: String, accounts: Choice) -> [String] { ["clients", "set", name, "--accounts=\(accounts.argument)"] }
     public static func publishing(_ allowed: Bool) -> [String] { ["clients", allowed ? "resume" : "pause"] }
+    /// For a new client: what it may do, and with which accounts.
+    public static func limits(level: String, accounts: Choice) -> [String] { ["--level", level, "--accounts=\(accounts.argument)"] }
     public static func revoke(_ name: String) -> [String] { ["tokens", "revoke", name] }
 
     /// A new client's token, to be shown once, or why there is none. The output may hold the token, so
     /// it is never put into a sentence: only the tool's own error message is.
-    public static func add(_ name: String, level: String, accounts: Choice, runner: CtlRunner) async -> Result<String, Refusal> {
+    public static func add(_ name: String, limits: [String], runner: CtlRunner) async -> Result<String, Refusal> {
         let failed = "The client was not added."
         let output: CtlOutput
-        do { output = try await runner.run(["tokens", "add", name, "--level", level, "--accounts=\(accounts.argument)", "--json"]) }
+        do { output = try await runner.run(["tokens", "add", name] + limits + ["--json"]) }
         catch let e as CtlError { return .failure(Refusal(sentence: "\(failed) \(e.sentence)")) }
         catch { return .failure(Refusal(sentence: failed)) }
         let object = (try? JSONSerialization.jsonObject(with: output.stdout)) as? [String: Any]

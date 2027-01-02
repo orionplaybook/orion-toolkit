@@ -4,7 +4,7 @@
 
 > **⚠️ Disclaimer:** this software is provided **as is**, without warranty of any kind: no guarantee that it is useful, correct or fit for any purpose, and **no support** is offered. Use it at your own risk. See [LICENSE](LICENSE).
 
-A native macOS app for four local AI tools. It gets them, installs them, starts and stops them, keeps
+A native macOS app for five local AI tools. It gets them, installs them, starts and stops them, keeps
 them up to date, manages their models, and gives each a page to use it from:
 
 | Page | What it does | Tool |
@@ -13,9 +13,10 @@ them up to date, manages their models, and gives each a page to use it from:
 | Images | Make, edit and enlarge images | [image-gen-server](https://github.com/orionplaybook/image-gen-server) |
 | Decisions | Yes/no, choice and score judgements about a text | [decision-mcp-server](https://github.com/orionplaybook/decision-mcp-server) |
 | Benchmark | How fast your local LLMs run on this computer | [benchmark-local-llms](https://github.com/orionplaybook/benchmark-local-llms) |
+| Web Clipper | Web search, pages and PDFs as clean text, summaries, translations | [web-clipper-server](https://github.com/orionplaybook/web-clipper-server) |
 
-The models run on your Mac. The internet is used to download tools, models and updates, and by
-Benchmark to collect public scores. Take only the tools you want: each also works without the app,
+The models run on your Mac. The internet is used to download tools, models and updates, by
+Benchmark to collect public scores, and by Web Clipper to search and read the web. Take only the tools you want: each also works without the app,
 for your own programs and AI agents.
 
 ## Requirements
@@ -24,7 +25,7 @@ for your own programs and AI agents.
 - Apple's Command Line Tools, a free download, to install the tools. The app offers to install them.
 - For Voice: `ffmpeg` (`brew install ffmpeg`, with [Homebrew](https://brew.sh)).
 - For Decisions: [LM Studio](https://lmstudio.ai), or another server for decision models. For
-  Benchmark: LM Studio, Ollama or oMLX.
+  Benchmark: LM Studio, Ollama or oMLX. For summaries and translations in Web Clipper: LM Studio or Ollama.
 - Free disk space: about 9 GB for Voice and 35 GB for Images, models included. How much memory each model takes
   is in the tools' own READMEs.
 
